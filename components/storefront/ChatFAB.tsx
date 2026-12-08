@@ -121,7 +121,7 @@ function extractCards(text: string) {
   if (!text) return { cleanedText: text, products, orders, vouchers };
 
   // 1. Structured product block regex:
-  // e.g. • **[Krem](https://zelvira.my.id/products/krem)** — Rp 150.000
+  // e.g. • **[Krem](https://zelvira.co.id/products/krem)** — Rp 150.000
   //      Kategori: Kerudung | Stok: 10 | Gambar: https://...
   const productBlockRegex = /(?:^[ \t]*[•\*\-\d\.]+[ \t]*)?\**\[(.*?)\]\((?:https?:\/\/[^\/\s\)]+)?\/products\/([a-zA-Z0-9_-]+)\)\**([^\n]*(?:\n[ \t]*(?:Kategori|Stok|Gambar|Stock|Category)[^\n]+)*)/gim;
 

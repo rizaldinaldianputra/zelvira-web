@@ -141,7 +141,7 @@ export function OrderInvoiceModal({
                   </div>
                 </div>
                 <p className="text-[10px] text-neutral-400 font-medium pt-1">
-                  Website: https://zelvira.my.id · Email: support@zelvira.com
+                  Website: https://zelvira.co.id · Email: support@zelvira.com
                 </p>
               </div>
 

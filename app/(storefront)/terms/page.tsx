@@ -51,7 +51,7 @@ export default function TermsAndConditionsPage() {
               Dalam Syarat dan Ketentuan ini, yang dimaksud dengan:
             </p>
             <ul className="list-disc pl-5 space-y-2 text-neutral-600">
-              <li><strong>Platform:</strong> Mengacu pada situs web resmi (zelvira.my.id / zelvira.com) dan aplikasi mobile Zelvira.</li>
+              <li><strong>Platform:</strong> Mengacu pada situs web resmi (zelvira.co.id / zelvira.com) dan aplikasi mobile Zelvira.</li>
               <li><strong>Pengguna / Anda:</strong> Setiap pihak atau individu yang mengakses, mendaftar, atau melakukan pembelian produk melalui platform {orgName}.</li>
               <li><strong>Produk:</strong> Segala busana, aksesoris, voucher, dan produk gaya hidup yang ditawarkan untuk dijual di platform kami.</li>
               <li><strong>Layanan:</strong> Seluruh fitur, transaksi online, katalog produk, dan dukungan pelanggan yang disediakan oleh {orgName}.</li>

@@ -11,7 +11,7 @@ export function formatImageUrl(path: string | null | undefined): string {
   let storageUrl = process.env.NEXT_PUBLIC_STORAGE_URL || defaultStorageUrl;
 
   // Sanitize misconfigured or legacy storage domains in env
-  if (storageUrl.includes('storage.zelvira.my.id')) {
+  if (storageUrl.includes('storage.zelvira.co.id')) {
     storageUrl = storageUrl.replace(/storage\.zelvira\.my\.id/g, 's3.zelvira.co.id');
   }
 
@@ -29,8 +29,8 @@ export function formatImageUrl(path: string | null | undefined): string {
 
   // REPAIR LOGIC: Only for legacy internal docker or localhost endpoints
   const legacyOrInternalEndpoints = [
-    'storage.zelvira.my.id:9000',
-    'storage.zelvira.my.id',
+    'storage.zelvira.co.id:9000',
+    'storage.zelvira.co.id',
     'zelixa-minio:9000',
     'zelvira-minio:9000',
     'minio:9000',
