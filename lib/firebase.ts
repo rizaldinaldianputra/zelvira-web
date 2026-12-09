@@ -12,7 +12,7 @@ export const firebaseConfig = {
 
 export const VAPID_KEY =
   process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY ||
-  'BLVRm9pLRHOiV-R0cPw2wCQzbO_NC-mcajcb1hui0-0irmZmW-UVxAnC6DJGXkMbN81RLFRMHQwOrIv07DQkiTY';
+  'BF3fcQYWlB07SjSOJFNt7AUjS3Ia-FgMoFkGDFdXh8n79HhfmJ7BcGeXmPyYD1t5Gtxmrnx8iVPMW5prMdXHZ-s';
 
 let app: FirebaseApp | undefined;
 
