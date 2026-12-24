@@ -231,7 +231,7 @@ export default function Footer() {
             <p className="text-sm text-neutral-300">Buka toko Anda, kelola stok sendiri, dan nikmati pencairan dana langsung.</p>
           </div>
           <a
-            href={`${process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:3001'}/register-merchant`}
+            href={`${process.env.NEXT_PUBLIC_ADMIN_URL || 'https://admin.zelvira.co.id'}/register-merchant`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-500"
