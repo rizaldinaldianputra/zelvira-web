@@ -222,6 +222,25 @@ export default function Footer() {
 
   return (
     <footer className="relative isolate overflow-hidden border-t border-white/[0.08] bg-[#09090b] text-neutral-400">
+      {/* Banner Daftar Merchant Mitra Zelvira */}
+      <div className="border-b border-white/[0.08] bg-gradient-to-r from-pink-600/20 via-rose-500/10 to-transparent">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 py-6 sm:flex-row sm:items-center sm:px-6 lg:px-8">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-pink-400">Kemitraan Zelvira</p>
+            <h3 className="text-lg font-bold text-white">Daftar Jadi Merchant Mitra Zelvira</h3>
+            <p className="text-sm text-neutral-300">Buka toko Anda, kelola stok sendiri, dan nikmati pencairan dana langsung.</p>
+          </div>
+          <a
+            href={`${process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:3001'}/register-merchant`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-500"
+          >
+            Daftar Sekarang <ArrowRight className="h-4 w-4" />
+          </a>
+        </div>
+      </div>
+
       {/* Decorative background */}
       <div
         aria-hidden="true"
