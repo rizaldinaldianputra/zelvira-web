@@ -293,29 +293,7 @@ export default function PromoSaleSection({
 
         {/* Filter Navigation & Search Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          {/* Interactive Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2 p-1.5 bg-neutral-100/80 dark:bg-slate-900/80 rounded-2xl border border-neutral-200/60 dark:border-white/10 backdrop-blur-md">
-            {[
-              { id: 'ALL', label: '🔥 Semua Promo' },
-              { id: 'BIG_DISCOUNT', label: '⚡ Diskon > 50%' },
-              { id: 'BEST_VALUE', label: '💎 Super Hemat (<200k)' },
-              { id: 'TRENDING', label: '✨ Paling Diminati' },
-            ].map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as FilterTab)}
-                  className={`relative px-4 py-2 rounded-xl text-xs font-semibold transition-all ${isActive
-                      ? 'bg-linear-to-r from-rose-500 to-pink-600 text-white shadow-md'
-                      : 'text-neutral-600 dark:text-slate-300 hover:text-neutral-900 dark:hover:text-white hover:bg-white/50 dark:hover:bg-slate-800/50'
-                    }`}
-                >
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          {/* Filter pills removed */}
 
           {/* Search Box */}
           <div className="relative w-full sm:w-64">

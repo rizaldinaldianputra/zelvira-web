@@ -298,13 +298,8 @@ export default function TrendingSection({ items = [], initialProducts = [] }: Tr
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          {[
-            { id: 'ALL', label: '🏆 Top Leaderboard' },
-            { id: 'TOP_SALES', label: '🔥 Paling Cepat Terjual' },
-            { id: 'HIGH_RATED', label: '⭐ Rating Sempurna (4.9+)' },
-            { id: 'VIRAL', label: '✨ Viral di Media Sosial' },
-          ].map((tab) => {
+        <div className="hidden">
+          {([] as { id: string; label: string }[]).map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button

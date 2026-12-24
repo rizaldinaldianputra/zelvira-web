@@ -263,10 +263,7 @@ export default function NewArrivalsSection({
         <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
           {[
             { id: 'ALL', label: '✨ Semua Rilisan' },
-            { id: 'DRESS', label: '👗 Gamis & Dress' },
-            { id: 'TOPS', label: '👚 Atasan & Tunik' },
-            { id: 'HIJAB', label: '🧕 Hijab & Scarf' },
-            { id: 'OUTER', label: '🧥 Outer & Blazer' },
+            ...(typeof window !== 'undefined' && (window as any).__zelviraCategories ? (window as any).__zelviraCategories : []),
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
