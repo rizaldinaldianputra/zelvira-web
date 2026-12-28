@@ -1,0 +1,269 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { Client } from '@stomp/stompjs';
+import SockJS from 'sockjs-client';
+import { MessageCircle, Send, Store, X, Lock } from 'lucide-react';
+
+interface ChatMsg {
+  id?: number;
+  senderId?: string;
+  senderRole?: string;
+  content: string;
+  createdAt?: string;
+}
+
+function getAuthToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return (
+    localStorage.getItem('zelixa_token') ||
+    localStorage.getItem('zelvira_token') ||
+    localStorage.getItem('token') ||
+    null
+  );
+}
+
+function getUserName(): string {
+  if (typeof window === 'undefined') return 'Customer';
+  try {
+    const raw =
+      localStorage.getItem('zelixa_user') ||
+      localStorage.getItem('zelvira_user') ||
+      localStorage.getItem('user');
+    if (raw) {
+      const u = JSON.parse(raw);
+      return u?.fullName || u?.email || 'Customer';
+    }
+  } catch {}
+  return 'Customer';
+}
+
+export function MerchantChatDialog({
+  open,
+  onClose,
+  merchantId,
+  storeName,
+  productName,
+}: {
+  open: boolean;
+  onClose: () => void;
+  merchantId: number;
+  storeName: string;
+  productName?: string;
+}) {
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [draft, setDraft] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [error, setError] = useState('');
+  const stompRef = useRef<Client | null>(null);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api').replace(/\/$/, '');
+  const wsBase = apiBase.replace(/\/api\/?$/, '');
+
+  useEffect(() => {
+    if (!open) return;
+    if (productName && !draft) {
+      setDraft(`Halo ${storeName}, saya ingin bertanya tentang produk "${productName}".`);
+    }
+    const token = getAuthToken();
+    if (!token) {
+      setNeedsLogin(true);
+      setLoading(false);
+      return;
+    }
+
+    setNeedsLogin(false);
+    setLoading(true);
+    setError('');
+
+    (async () => {
+      try {
+        const res = await fetch(`${apiBase}/v1/chat/rooms/merchant`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ merchantId }),
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          setNeedsLogin(true);
+          return;
+        }
+        const json = await res.json();
+        const data = json?.data ?? json;
+        if (!data?.roomId) {
+          setError(json?.message || 'Gagal membuka ruang chat toko.');
+          return;
+        }
+        setRoomId(data.roomId);
+
+        const hRes = await fetch(`${apiBase}/v1/chat/${data.roomId}/history`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const hJson = await hRes.json();
+        const history = hJson?.data ?? hJson;
+        setMessages(Array.isArray(history) ? history : []);
+      } catch {
+        setError('Tidak dapat terhubung ke server chat.');
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [open, merchantId, apiBase]);
+
+  useEffect(() => {
+    if (!open || !roomId) return;
+    const client = new Client({
+      webSocketFactory: () => new SockJS(`${wsBase}/ws-chat`),
+      reconnectDelay: 5000,
+      onConnect: () => {
+        client.subscribe(`/topic/chat/${roomId}`, (frame) => {
+          try {
+            const payload = JSON.parse(frame.body);
+            setMessages((prev) => [...prev, payload]);
+          } catch {}
+        });
+      },
+    });
+    client.activate();
+    stompRef.current = client;
+
+    return () => {
+      client.deactivate();
+      stompRef.current = null;
+    };
+  }, [open, roomId, wsBase]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft.trim() || !roomId) return;
+    const content = draft.trim();
+    const payload = {
+      roomId,
+      senderId: getUserName(),
+      senderRole: 'USER',
+      content,
+      type: 'CHAT',
+    };
+    if (stompRef.current?.connected) {
+      stompRef.current.publish({
+        destination: `/app/chat/${roomId}/sendMessage`,
+        body: JSON.stringify(payload),
+      });
+    } else {
+      setMessages((prev) => [...prev, payload]);
+    }
+    setDraft('');
+  };
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col h-[80vh] sm:h-[580px]">
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-neutral-200 dark:border-white/10 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-pink-500/10 text-pink-500 flex items-center justify-center">
+              <Store className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-bold text-sm text-neutral-900 dark:text-white">{storeName}</h3>
+              <p className="text-[11px] text-emerald-500 font-medium">Chat Langsung dengan Toko</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl text-neutral-400 hover:bg-neutral-100 dark:hover:bg-slate-800 transition"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        {needsLogin ? (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+            <div className="h-12 w-12 rounded-2xl bg-pink-500/10 text-pink-500 flex items-center justify-center">
+              <Lock className="h-6 w-6" />
+            </div>
+            <p className="text-sm text-neutral-600 dark:text-slate-300">
+              Silakan login untuk mulai chat dengan <strong>{storeName}</strong>.
+            </p>
+            <Link
+              href="/login"
+              className="inline-flex items-center justify-center rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-pink-500 transition"
+            >
+              Masuk Sekarang
+            </Link>
+          </div>
+        ) : loading ? (
+          <div className="flex-1 flex items-center justify-center text-sm text-neutral-400">
+            Menghubungkan ke toko...
+          </div>
+        ) : (
+          <>
+            {error && (
+              <div className="m-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 p-2.5 text-xs text-red-600 dark:text-red-400">
+                {error}
+              </div>
+            )}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/70 dark:bg-slate-950/50">
+              {messages.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-neutral-400 text-center">
+                  <MessageCircle className="h-8 w-8 mb-2 opacity-40" />
+                  <p className="text-xs">Tanyakan stok, ukuran, atau pengiriman ke {storeName}.</p>
+                </div>
+              ) : (
+                messages.map((m, idx) => {
+                  const isMe = m.senderRole === 'USER' || m.senderRole === 'CUSTOMER';
+                  return (
+                    <div key={m.id ?? idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      <div
+                        className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-sm ${
+                          isMe
+                            ? 'bg-pink-600 text-white rounded-br-sm'
+                            : 'bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white rounded-bl-sm'
+                        }`}
+                      >
+                        {m.content}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={bottomRef} />
+            </div>
+
+            <form onSubmit={handleSend} className="border-t border-neutral-200 dark:border-white/10 p-3 flex gap-2">
+              <input
+                type="text"
+                placeholder={`Tulis pesan ke ${storeName}...`}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                className="flex-1 h-10 rounded-xl border border-neutral-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950 px-3.5 text-sm outline-none focus:border-pink-500"
+              />
+              <button
+                type="submit"
+                disabled={!roomId || !draft.trim()}
+                className="inline-flex items-center gap-1 rounded-xl bg-pink-600 hover:bg-pink-500 disabled:opacity-50 px-4 h-10 text-xs font-semibold text-white transition"
+              >
+                <Send className="h-3.5 w-3.5" /> Kirim
+              </button>
+            </form>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

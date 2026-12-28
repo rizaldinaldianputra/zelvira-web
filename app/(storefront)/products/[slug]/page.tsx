@@ -7,12 +7,16 @@ import FeaturedProducts from '@/components/storefront/FeaturedProducts';
 import { ProductService } from '@/services/product.service';
 import { Product } from '@/types/product';
 import ProductReviews from '@/components/storefront/ProductReviews';
+import { MerchantChatDialog } from '@/components/storefront/MerchantChatDialog';
+import Link from 'next/link';
+import { Store, MapPin, MessageCircle, ArrowRight } from 'lucide-react';
 
 export default function ProductPage() {
   const params = useParams();
   const slug = params.slug as string;
   const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false);
 
   useEffect(() => {
     const loadProduct = async () => {
@@ -70,7 +74,57 @@ export default function ProductPage() {
   return (
     <div className="bg-white">
       <ProductDetail product={product as any} />
-      
+
+      {/* Store Info & Chat Dialog Trigger */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        <div className="rounded-2xl border border-neutral-200 bg-slate-50/80 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="h-12 w-12 rounded-2xl bg-pink-500/10 text-pink-600 flex items-center justify-center shrink-0">
+              <Store className="h-6 w-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-neutral-500">Dijual oleh</p>
+              <Link
+                href={`/merchant/${(product as any).merchantSlug || 'zelvira-official'}`}
+                className="font-bold text-base text-neutral-900 hover:text-pink-600 transition inline-flex items-center gap-1 truncate"
+              >
+                {(product as any).merchantName || 'Zelvira Official'}
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              {(product as any).merchantCity && (
+                <p className="text-xs text-neutral-500 flex items-center gap-1 mt-0.5">
+                  <MapPin className="h-3 w-3 text-pink-500" /> {(product as any).merchantCity}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href={`/merchant/${(product as any).merchantSlug || 'zelvira-official'}`}
+              className="rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-700 hover:border-pink-400 transition"
+            >
+              Kunjungi Toko
+            </Link>
+            <button
+              type="button"
+              onClick={() => setChatOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 px-4 py-2.5 text-xs font-semibold text-white transition"
+            >
+              <MessageCircle className="h-4 w-4" /> Chat Toko
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <MerchantChatDialog
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        merchantId={Number((product as any).merchantId || 1)}
+        storeName={(product as any).merchantName || 'Zelvira Official'}
+        productName={product.name}
+      />
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <ProductReviews productId={product.id} />
       </div>

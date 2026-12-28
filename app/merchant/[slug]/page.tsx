@@ -15,6 +15,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import ProductCard from '@/components/storefront/ProductCard';
+import { MerchantChatDialog } from '@/components/storefront/MerchantChatDialog';
 import type { Product } from '@/types/product';
 
 interface Merchant {
@@ -41,6 +42,7 @@ export default function MerchantStorePage() {
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
 
   const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api';
 
@@ -182,15 +184,23 @@ export default function MerchantStorePage() {
               </div>
             </div>
 
-            <Link
-              href={`/chat?merchantId=${merchant.id}&store=${encodeURIComponent(merchant.name)}`}
+            <button
+              type="button"
+              onClick={() => setChatOpen(true)}
               className="inline-flex items-center gap-2 rounded-xl bg-pink-600 hover:bg-pink-500 px-4 py-3 text-xs font-bold text-white shadow-md shadow-pink-600/20 transition"
             >
               <MessageCircle className="h-4 w-4" /> Chat Toko
-            </Link>
+            </button>
           </div>
         </div>
       </div>
+
+      <MerchantChatDialog
+        open={chatOpen}
+        onClose={() => setChatOpen(false)}
+        merchantId={merchant.id}
+        storeName={merchant.name}
+      />
 
       {/* Product Grid */}
       <div className="space-y-6">
