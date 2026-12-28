@@ -3,7 +3,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { Store, MapPin, Package, ArrowLeft, Star, Clock, MessageCircle } from 'lucide-react';
+import {
+  Store,
+  MapPin,
+  Package,
+  ArrowLeft,
+  Star,
+  Clock,
+  MessageCircle,
+  ChevronLeft,
+  ChevronRight,
+} from 'lucide-react';
 import ProductCard from '@/components/storefront/ProductCard';
 import type { Product } from '@/types/product';
 
@@ -20,40 +30,56 @@ interface Merchant {
   isHolidayMode?: boolean;
 }
 
+const PAGE_SIZE = 12;
+
 export default function MerchantStorePage() {
   const { slug } = useParams<{ slug: string }>();
   const [merchant, setMerchant] = useState<Merchant | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api';
 
   useEffect(() => {
     if (!slug) return;
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api';
-    (async () => {
-      try {
-        const mRes = await fetch(`${baseUrl}/merchants/slug/${slug}`);
-        const mJson = await mRes.json();
+    setLoading(true);
+    fetch(`${baseUrl}/merchants/slug/${slug}`)
+      .then((r) => r.json())
+      .then((mJson) => {
         const mData = mJson?.data ?? mJson;
         setMerchant(mData?.id ? mData : null);
+        setPage(0);
+      })
+      .catch(() => setMerchant(null))
+      .finally(() => setLoading(false));
+  }, [slug, baseUrl]);
 
-        if (mData?.id) {
-          const pRes = await fetch(`${baseUrl}/merchants/${mData.id}/products?page=0&size=48`);
-          const pJson = await pRes.json();
-          const pData = pJson?.data ?? pJson;
-          const items = (pData?.content || []).map((p: any) => ({
-            ...p,
-            merchantId: mData.id,
-            merchantName: mData.name,
-            merchantSlug: mData.slug,
-            merchantCity: mData.cityName,
-          }));
-          setProducts(items);
-        }
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [slug]);
+  useEffect(() => {
+    if (!merchant?.id) return;
+    setLoadingProducts(true);
+    fetch(`${baseUrl}/merchants/${merchant.id}/products?page=${page}&size=${PAGE_SIZE}`)
+      .then((r) => r.json())
+      .then((pJson) => {
+        const pData = pJson?.data ?? pJson;
+        const content = Array.isArray(pData?.content) ? pData.content : [];
+        const items = content.map((p: any) => ({
+          ...p,
+          merchantId: merchant.id,
+          merchantName: merchant.name,
+          merchantSlug: merchant.slug,
+          merchantCity: merchant.cityName,
+        }));
+        setProducts(items);
+        setTotalPages(Number(pData?.totalPages ?? 1));
+        setTotalElements(Number(pData?.totalElements ?? items.length));
+      })
+      .catch(() => setProducts([]))
+      .finally(() => setLoadingProducts(false));
+  }, [merchant, page, baseUrl]);
 
   const storeStats = useMemo(() => {
     const rated = products.filter((p: any) => Number(p?.averageRating) > 0);
@@ -142,7 +168,6 @@ export default function MerchantStorePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Store Rating Box */}
             <div className="flex items-center gap-4 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-neutral-200 dark:border-white/10 px-4 py-3">
               <div className="text-center">
                 <p className="inline-flex items-center gap-1 text-base font-extrabold text-amber-500">
@@ -152,7 +177,7 @@ export default function MerchantStorePage() {
               </div>
               <div className="h-8 w-px bg-neutral-200 dark:bg-white/10" />
               <div className="text-center">
-                <p className="text-base font-extrabold text-neutral-900 dark:text-white">{products.length}</p>
+                <p className="text-base font-extrabold text-neutral-900 dark:text-white">{totalElements}</p>
                 <p className="text-[10px] text-neutral-500">Produk</p>
               </div>
             </div>
@@ -168,20 +193,50 @@ export default function MerchantStorePage() {
       </div>
 
       {/* Product Grid */}
-      <div>
-        <h2 className="text-lg font-bold text-neutral-900 dark:text-white mb-5 flex items-center gap-2">
-          <Package className="h-5 w-5 text-pink-500" /> Produk Tersedia ({products.length})
+      <div className="space-y-6">
+        <h2 className="text-lg font-bold text-neutral-900 dark:text-white flex items-center gap-2">
+          <Package className="h-5 w-5 text-pink-500" /> Produk Tersedia ({totalElements})
         </h2>
-        {products.length === 0 ? (
+
+        {loadingProducts ? (
+          <div className="py-14 text-center text-sm text-neutral-400">Memuat produk...</div>
+        ) : products.length === 0 ? (
           <div className="rounded-2xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900/50 py-14 text-center text-sm text-neutral-400">
             Belum ada produk yang tersedia di toko ini.
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {products.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+              {products.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 pt-4">
+                <button
+                  type="button"
+                  disabled={page === 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  className="inline-flex items-center gap-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold disabled:opacity-40 hover:border-pink-500 transition"
+                >
+                  <ChevronLeft className="h-4 w-4" /> Sebelumnya
+                </button>
+                <span className="px-3 text-xs font-medium text-neutral-500 dark:text-slate-400">
+                  Halaman {page + 1} dari {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={page + 1 >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+                  className="inline-flex items-center gap-1 rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold disabled:opacity-40 hover:border-pink-500 transition"
+                >
+                  Selanjutnya <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
