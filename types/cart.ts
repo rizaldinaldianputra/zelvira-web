@@ -1,5 +1,9 @@
 export interface CartItemResponse {
   id: number;
+  merchantId?: number;
+  merchantName?: string;
+  merchantSlug?: string;
+  merchantCity?: string;
   productId: number;
   productName: string;
   productVariantId: number;
