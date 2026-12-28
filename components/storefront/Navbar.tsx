@@ -25,7 +25,9 @@ import {
   Compass,
   LayoutGrid,
   Percent,
+  MessageCircle,
 } from 'lucide-react';
+import { MerchantChatInboxDialog } from './MerchantChatInboxDialog';
 
 import { useCart } from '@/contexts/CartContext';
 import { useWishlist } from '@/contexts/WishlistContext';
@@ -58,6 +60,7 @@ const suggestions = [
 
 export default function Navbar() {
   const router = useRouter();
+  const [isChatInboxOpen, setIsChatInboxOpen] = useState(false);
   const pathname = usePathname();
 
   const { cartCount } = useCart();
@@ -368,6 +371,18 @@ export default function Navbar() {
                   </div>
                 </Link>
               )}
+
+              {/* Merchant Chat Inbox (Shopee-style) */}
+              <motion.button
+                type="button"
+                aria-label="Chat Toko"
+                whileTap={{ scale: 0.9 }}
+                onClick={() => setIsChatInboxOpen(true)}
+                className="relative p-2.5 text-neutral-600 hover:text-pink-500 transition-colors cursor-pointer"
+                title="Chat Toko"
+              >
+                <MessageCircle size={20} />
+              </motion.button>
 
               {/* Desktop Wishlist */}
               <Link
@@ -959,6 +974,11 @@ export default function Navbar() {
           </Link>
         </div>
       </nav>
+
+      <MerchantChatInboxDialog
+        open={isChatInboxOpen}
+        onClose={() => setIsChatInboxOpen(false)}
+      />
 
     </>
   );
