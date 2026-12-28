@@ -123,7 +123,7 @@ export function MerchantChatDialog({
       webSocketFactory: () => new SockJS(`${wsBase}/ws-chat`),
       reconnectDelay: 5000,
       onConnect: () => {
-        client.subscribe(`/topic/chat/${roomId}`, (frame) => {
+        client.subscribe(`/topic/room/${roomId}`, (frame) => {
           try {
             const payload = JSON.parse(frame.body);
             setMessages((prev) => [...prev, payload]);
