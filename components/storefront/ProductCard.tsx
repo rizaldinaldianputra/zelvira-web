@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
-import { Heart, ShoppingBag, Star, Eye } from 'lucide-react';
+import { Heart, ShoppingBag, Star, Eye, Store } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useWishlist } from '@/contexts/WishlistContext';
@@ -115,6 +115,20 @@ export default function ProductCard({ product }: ProductCardProps) {
               {product.name}
             </h3>
           </Link>
+
+          {/* MERCHANT INFO */}
+          {((product as any).merchantName || (product as any).merchantSlug) && (
+            <Link
+              href={`/merchant/${(product as any).merchantSlug || 'zelvira-official'}`}
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-neutral-500 dark:text-slate-400 hover:text-pink-500 dark:hover:text-pink-400 transition line-clamp-1"
+            >
+              <Store size={12} className="shrink-0 text-pink-500/80" />
+              <span className="truncate">
+                {(product as any).merchantName || 'Zelvira Official'}
+                {(product as any).merchantCity ? ` • ${(product as any).merchantCity}` : ''}
+              </span>
+            </Link>
+          )}
 
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
