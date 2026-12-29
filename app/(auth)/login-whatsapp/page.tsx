@@ -11,7 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import { authService } from '@/services/auth.service';
 import { STYLE_CONFIG } from '@/services/style.config';
 import 'react-phone-number-input/style.css';
-import PhoneInput from 'react-phone-number-input';
+import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 
 export default function WhatsappLoginPage() {
   const router = useRouter();
@@ -31,15 +31,14 @@ export default function WhatsappLoginPage() {
 
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phoneNumber) {
-      toast({ title: 'Error', description: 'Silakan masukkan nomor WhatsApp Anda', variant: 'destructive' });
+    if (!phoneNumber || !isValidPhoneNumber(phoneNumber)) {
+      toast({ title: 'Error', description: 'Masukkan nomor WhatsApp yang valid', variant: 'destructive' });
       return;
     }
 
     setIsLoading(true);
     try {
-      const cleanPhone = phoneNumber.replace(/[^0-9]/g, '');
-      await authService.requestOtp(cleanPhone);
+      await authService.requestOtp(phoneNumber);
       setStep('OTP');
       setCountdown(60);
       toast({
@@ -49,7 +48,7 @@ export default function WhatsappLoginPage() {
     } catch (err: any) {
       toast({
         title: 'Gagal Mengirim OTP',
-        description: err?.response?.data?.message || 'Pastikan nomor WhatsApp Anda benar.',
+        description: err?.message || 'Pastikan nomor WhatsApp Anda benar.',
         variant: 'destructive'
       });
     } finally {
@@ -66,8 +65,7 @@ export default function WhatsappLoginPage() {
 
     setIsLoading(true);
     try {
-      const cleanPhone = phoneNumber.replace(/[^0-9]/g, '');
-      const res = await authService.loginWithOtp(cleanPhone, otpCode);
+      const res = await authService.loginWithOtp(phoneNumber, otpCode);
       toast({ title: 'Berhasil!', description: `Selamat datang kembali, ${res.fullName}` });
 
       if (res.roles.includes('ROLE_ADMIN')) {
@@ -78,7 +76,7 @@ export default function WhatsappLoginPage() {
     } catch (err: any) {
       toast({
         title: 'Verifikasi Gagal',
-        description: err?.response?.data?.message || 'Kode OTP salah atau sudah kedaluwarsa.',
+        description: err?.message || 'Kode OTP salah atau sudah kedaluwarsa.',
         variant: 'destructive'
       });
     } finally {
@@ -153,10 +151,11 @@ export default function WhatsappLoginPage() {
                     `}</style>
                     <div className="relative group">
                       <PhoneInput
+                        international
                         defaultCountry="ID"
                         placeholder="812 3456 7890"
                         value={phoneNumber}
-                        onChange={(val: any) => setPhoneNumber(val || '')}
+                        onChange={val => setPhoneNumber(val || '')}
                         className="h-16 w-full rounded-2xl bg-slate-50/50 dark:bg-white/5 border border-slate-100 dark:border-white/5 focus-within:ring-2 focus-within:ring-emerald-500/20 px-6 text-lg font-bold transition-all"
                         disabled={isLoading}
                       />
@@ -199,7 +198,7 @@ export default function WhatsappLoginPage() {
               >
                 <div>
                   <h1 className="text-3xl font-black tracking-tight mb-2">Verifikasi OTP</h1>
-                  <p className="text-slate-500 text-sm font-medium">Kami telah mengirimkan kode 6-digit ke WhatsApp nomor <span className="text-emerald-500 font-bold">+{phoneNumber}</span></p>
+                  <p className="text-slate-500 text-sm font-medium">Kami telah mengirimkan kode 6-digit ke WhatsApp nomor <span className="text-emerald-500 font-bold">{phoneNumber}</span></p>
                 </div>
 
                 <form onSubmit={handleVerifyOtp} className="space-y-6">

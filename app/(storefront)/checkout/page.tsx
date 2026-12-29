@@ -21,7 +21,8 @@ import {
   Ticket,
   X,
   Tag,
-  ExternalLink
+  ExternalLink,
+  Store
 } from 'lucide-react';
 import { authService } from '@/services/auth.service';
 import { AuthUser } from '@/types/auth';
@@ -54,6 +55,7 @@ export default function CheckoutPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [selectedMerchantId, setSelectedMerchantId] = useState<number | null>();
 
   // Address state from API
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
@@ -78,8 +80,17 @@ export default function CheckoutPage() {
   const [showVoucherModal, setShowVoucherModal] = useState(false);
 
   // Cart
-  const { cartItems, totalAmount: cartTotalAmount } = useCart();
-  const subtotal = cartTotalAmount;
+  const { cartItems, isLoading: isLoadingCart, refreshCart } = useCart();
+  const activeMerchantId = selectedMerchantId ?? (cartItems[0]?.merchantId || 1);
+  const merchantItems = cartItems.filter(item => (item.merchantId || 1) === activeMerchantId);
+  const merchant = merchantItems[0];
+  const checkoutHref = `/checkout?merchantId=${activeMerchantId}`;
+  const subtotal = merchantItems.reduce((sum, item) => sum + Number(item.discountPrice || item.price || 0) * item.quantity, 0);
+
+  useEffect(() => {
+    const merchantId = new URLSearchParams(window.location.search).get('merchantId');
+    setSelectedMerchantId(merchantId ? Number(merchantId) : null);
+  }, []);
 
   // 1. Fetch user addresses from backend API
   const loadUserAddresses = async () => {
@@ -114,7 +125,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     if (!authService.isLoggedIn()) {
-      router.push('/login?redirect=/checkout');
+      router.push(`/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
     const currentUser = authService.getUser();
@@ -262,7 +273,7 @@ export default function CheckoutPage() {
     if (currentStep === 0) {
       if (savedAddresses.length === 0) {
         toast.error('Anda belum memiliki alamat pengiriman! Silakan buat alamat terlebih dahulu.');
-        router.push('/addresses/add?redirect=/checkout');
+        router.push(`/addresses/add?redirect=${encodeURIComponent(checkoutHref)}`);
         return;
       }
       if (!selectedAddress) {
@@ -281,8 +292,8 @@ export default function CheckoutPage() {
 
   // 6. Place order with verified address, courier, voucher & points
   const handlePlaceOrder = async () => {
-    if (cartItems.length === 0) {
-      toast.error('Keranjang belanja Anda kosong');
+    if (merchantItems.length === 0) {
+      toast.error('Keranjang toko yang dipilih kosong');
       return;
     }
 
@@ -308,6 +319,7 @@ export default function CheckoutPage() {
       const formattedFullAddress = `${selectedAddress.addressLine}, ${selectedAddress.subdistrictName || ''}, ${selectedAddress.districtName || ''}, ${selectedAddress.cityName || ''}, ${selectedAddress.provinceName || ''} ${selectedAddress.postalCode || ''}`.replace(/^[ ,]+|[ ,]+$/g, '');
 
       const response = await OrderService.checkout({
+        merchantId: activeMerchantId,
         shippingService: currentCourier.name,
         destinationSubdistrictId: String(selectedAddress.subdistrictId),
         shippingAddress: formattedFullAddress,
@@ -324,6 +336,7 @@ export default function CheckoutPage() {
       if (paymentMethod === 'WALLET') {
         setIsProcessing(false);
         setIsSuccess(true);
+        void refreshCart();
         return;
       }
 
@@ -353,6 +366,7 @@ export default function CheckoutPage() {
             }
             setIsProcessing(false);
             setIsSuccess(true);
+            void refreshCart();
           },
           onPending: async function () {
             try {
@@ -364,6 +378,7 @@ export default function CheckoutPage() {
             } catch (e) {}
             setIsProcessing(false);
             router.push('/orders');
+            void refreshCart();
           },
           onError: function () {
             setIsProcessing(false);
@@ -373,11 +388,13 @@ export default function CheckoutPage() {
             setIsProcessing(false);
             toast.info('Popup pembayaran ditutup. Anda dapat membayar nanti di Riwayat Pesanan.');
             router.push('/orders');
+            void refreshCart();
           }
         });
       } else {
         setIsProcessing(false);
         setIsSuccess(true);
+        void refreshCart();
       }
     } catch (error: any) {
       setIsProcessing(false);
@@ -410,6 +427,19 @@ export default function CheckoutPage() {
             </motion.button>
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (selectedMerchantId === undefined || isLoadingCart) {
+    return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="animate-spin text-pink-500" size={40} /></div>;
+  }
+
+  if (merchantItems.length === 0) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 text-center px-4">
+        <p className="font-bold text-neutral-900">Keranjang toko yang dipilih kosong.</p>
+        <Link href="/cart" className="text-pink-600 font-bold hover:underline">Kembali ke Keranjang</Link>
       </div>
     );
   }
@@ -471,7 +501,7 @@ export default function CheckoutPage() {
                     </div>
 
                     <Link
-                      href="/addresses/add?redirect=/checkout"
+                      href={`/addresses/add?redirect=${encodeURIComponent(checkoutHref)}`}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink-50 hover:bg-pink-100 text-pink-600 font-bold text-xs uppercase tracking-wider transition-colors border border-pink-200 self-start sm:self-auto"
                     >
                       <Plus size={15} /> Tambah Alamat Baru
@@ -500,7 +530,7 @@ export default function CheckoutPage() {
                         </div>
                       </div>
                       <Link
-                        href="/addresses/add?redirect=/checkout"
+                        href={`/addresses/add?redirect=${encodeURIComponent(checkoutHref)}`}
                         className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-pink-200 transition-all"
                       >
                         <Plus size={15} /> Buat Alamat Pengiriman Sekarang
@@ -532,7 +562,7 @@ export default function CheckoutPage() {
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <Link
-                                    href={`/addresses/add?id=${addr.id}&redirect=/checkout`}
+                                    href={`/addresses/add?id=${addr.id}&redirect=${encodeURIComponent(checkoutHref)}`}
                                     onClick={(e) => e.stopPropagation()}
                                     className="text-[11px] font-bold text-pink-600 hover:text-pink-700 hover:underline mr-1"
                                   >
@@ -560,13 +590,13 @@ export default function CheckoutPage() {
 
                       <div className="pt-2 flex items-center justify-between text-xs font-bold text-neutral-500">
                         <Link
-                          href="/addresses?redirect=/checkout"
+                          href={`/addresses?redirect=${encodeURIComponent(checkoutHref)}`}
                           className="hover:text-pink-600 transition-colors flex items-center gap-1"
                         >
                           <ExternalLink size={13} /> Kelola Semua Alamat
                         </Link>
                         <Link
-                          href="/addresses/add?redirect=/checkout"
+                          href={`/addresses/add?redirect=${encodeURIComponent(checkoutHref)}`}
                           className="text-pink-600 hover:text-pink-700 transition-colors flex items-center gap-1"
                         >
                           <Plus size={14} /> Tambah Alamat Lainnya
@@ -903,9 +933,22 @@ export default function CheckoutPage() {
                 Ringkasan Pesanan
               </h3>
 
+              <div className="rounded-2xl border border-pink-100 bg-pink-50/50 p-4 flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white text-pink-500 flex items-center justify-center shrink-0">
+                  <Store size={20} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-pink-500">Toko</p>
+                  <p className="font-black text-neutral-900 truncate">{merchant?.merchantName || 'Zelvira Official'}</p>
+                  {merchant?.merchantCity && <p className="text-xs text-neutral-500 flex items-center gap-1 mt-1"><MapPin size={12} /> {merchant.merchantCity}</p>}
+                  <p className="text-xs text-neutral-500 mt-1">{merchantItems.length} produk</p>
+                  {merchant?.merchantSlug && <Link href={`/merchant/${merchant.merchantSlug}`} className="text-xs font-bold text-pink-600 hover:underline mt-2 inline-block">Lihat Toko</Link>}
+                </div>
+              </div>
+
               <div className="space-y-4 max-h-72 overflow-y-auto scrollbar-thin pr-1">
-                {cartItems.map((item, idx) => (
-                  <div key={idx} className="flex items-center gap-3.5 text-xs">
+                {merchantItems.map((item) => (
+                  <div key={item.id} className="flex items-center gap-3.5 text-xs">
                     <img
                       src={formatImageUrl(item.imageUrl || '/logo.png')}
                       alt={item.productName || 'Produk'}

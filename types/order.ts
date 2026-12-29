@@ -48,6 +48,7 @@ export interface Order {
 }
 
 export interface CheckoutRequest {
+    merchantId?: number;
   shippingService?: string;
   destinationSubdistrictId?: string;
   shippingAddress?: string;

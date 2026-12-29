@@ -7,6 +7,8 @@ import { useForm } from "react-hook-form";
 import * as z from "zod";
 import { User, Mail, Lock, Loader2, ArrowRight } from "lucide-react";
 import Link from 'next/link';
+import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,36 +22,49 @@ import {
 } from '@/components/ui/form';
 import { authService } from '@/services/auth.service';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import { TurnstileWidget } from '@/components/auth/TurnstileWidget';
 
 const registerSchema = z.object({
   fullName: z.string().min(2, { message: "Full name must be at least 2 characters" }),
   email: z.string().email({ message: "Invalid email address" }),
+  phoneNumber: z.string().refine(value => isValidPhoneNumber(value), { message: 'Masukkan nomor WhatsApp yang valid' }),
   password: z.string().min(6, { message: "Password must be at least 6 characters" }),
 });
+
+const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '0x4AAAAAAHG5JqjnKVoF2V5w';
 
 export function RegisterForm() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
 
   const form = useForm<z.infer<typeof registerSchema>>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
       fullName: "",
       email: "",
+      phoneNumber: "",
       password: "",
     },
   });
 
   async function onSubmit(values: z.infer<typeof registerSchema>) {
+    if (!captchaToken) {
+      setError('Selesaikan verifikasi CAPTCHA terlebih dahulu.');
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
-      await authService.register(values);
+      await authService.register({ ...values, captchaToken });
       router.push('/');
       router.refresh();
     } catch (err: any) {
       setError(err.message || "Registration failed. Please try again.");
+      setCaptchaToken('');
+      setCaptchaResetKey(value => value + 1);
     } finally {
       setIsLoading(false);
     }
@@ -111,6 +126,27 @@ export function RegisterForm() {
 
           <FormField
             control={form.control}
+            name="phoneNumber"
+            render={({ field }) => (
+              <FormItem className="space-y-1">
+                <FormLabel className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Nomor WhatsApp</FormLabel>
+                <FormControl>
+                  <PhoneInput
+                    international
+                    defaultCountry="ID"
+                    placeholder="Nomor WhatsApp"
+                    value={field.value}
+                    onChange={value => field.onChange(value || '')}
+                    className="h-12 rounded-2xl border border-slate-100 bg-white/50 px-4 font-medium [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:outline-none"
+                  />
+                </FormControl>
+                <FormMessage className="text-[10px] font-bold" />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
             name="password"
             render={({ field }) => (
               <FormItem className="space-y-1">
@@ -130,6 +166,10 @@ export function RegisterForm() {
               </FormItem>
             )}
           />
+
+          <div className="space-y-2">
+            <TurnstileWidget siteKey={turnstileSiteKey} resetKey={captchaResetKey} onTokenChange={setCaptchaToken} />
+          </div>
 
           <Button
             type="submit"

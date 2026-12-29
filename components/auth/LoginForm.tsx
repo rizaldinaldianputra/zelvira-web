@@ -7,6 +7,8 @@ import { useForm } from 'react-hook-form';
 import * as z from 'zod';
 import { Lock, Mail, Loader2, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
+import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
+import 'react-phone-number-input/style.css';
 import { cn } from '@/lib/utils';
 
 import { Button } from '@/components/ui/button';
@@ -75,8 +77,8 @@ export function LoginForm() {
   };
 
   const handleRequestOtp = async () => {
-    if (!phoneNumber) {
-      toast({ title: 'Error', description: 'Please enter your phone number', variant: 'destructive' });
+    if (!phoneNumber || !isValidPhoneNumber(phoneNumber)) {
+      toast({ title: 'Error', description: 'Masukkan nomor WhatsApp yang valid', variant: 'destructive' });
       return;
     }
     setIsLoading(true);
@@ -213,12 +215,13 @@ export function LoginForm() {
           <div className="space-y-2">
             <label className="text-xs font-bold text-slate-400 uppercase tracking-widest ml-1">WhatsApp Number</label>
             <div className="relative group">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">+</span>
-              <Input
-                placeholder="628123456789"
+              <PhoneInput
+                international
+                defaultCountry="ID"
+                placeholder="Nomor WhatsApp"
                 value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                className="pl-8 h-12 rounded-2xl border border-slate-100 focus:ring-1 focus:ring-emerald-100 transition-all font-medium"
+                onChange={value => setPhoneNumber(value || '')}
+                className="h-12 rounded-2xl border border-slate-100 px-4 focus-within:ring-1 focus-within:ring-emerald-100 transition-all font-medium [&_.PhoneInputInput]:bg-transparent [&_.PhoneInputInput]:outline-none"
                 disabled={isLoading || otpSent}
               />
             </div>
