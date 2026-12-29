@@ -45,12 +45,18 @@ export function MerchantChatDialog({
   merchantId,
   storeName,
   productName,
+  productImage,
+  productPrice,
+  productSlug,
 }: {
   open: boolean;
   onClose: () => void;
   merchantId: number;
   storeName: string;
   productName?: string;
+  productImage?: string;
+  productPrice?: number;
+  productSlug?: string;
 }) {
   const [roomId, setRoomId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
@@ -59,9 +65,16 @@ export function MerchantChatDialog({
   const [needsLogin, setNeedsLogin] = useState(false);
   const [error, setError] = useState('');
   const [merchantOnline, setMerchantOnline] = useState(false);
+  const [showProductFloat, setShowProductFloat] = useState(true);
   const stompRef = useRef<Client | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastEchoRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (open && productName) {
+      setShowProductFloat(true);
+    }
+  }, [open, productName]);
 
   const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api').replace(/\/$/, '');
   const wsBase = apiBase.replace(/\/api\/?$/, '');
@@ -305,6 +318,54 @@ export function MerchantChatDialog({
               )}
               <div ref={bottomRef} />
             </div>
+
+            {productName && showProductFloat && (
+              <div className="mx-3 mb-2 rounded-2xl border border-pink-200/80 dark:border-pink-900/40 bg-pink-50/70 dark:bg-pink-950/30 p-2.5 flex items-center gap-3 shadow-sm">
+                <div className="h-12 w-12 rounded-xl overflow-hidden bg-white dark:bg-slate-800 border border-neutral-200/70 dark:border-white/10 shrink-0">
+                  {productImage ? (
+                    <img
+                      src={productImage}
+                      alt={productName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="h-full w-full flex items-center justify-center text-pink-400">
+                      <Store className="h-5 w-5" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-pink-600 dark:text-pink-400">
+                    Menanyakan produk ini
+                  </p>
+                  {productSlug ? (
+                    <Link
+                      href={`/products/${productSlug}`}
+                      className="text-xs font-bold text-neutral-900 dark:text-white truncate block hover:text-pink-600 transition"
+                    >
+                      {productName}
+                    </Link>
+                  ) : (
+                    <p className="text-xs font-bold text-neutral-900 dark:text-white truncate">
+                      {productName}
+                    </p>
+                  )}
+                  {typeof productPrice === 'number' && productPrice > 0 && (
+                    <p className="text-[11px] font-extrabold text-pink-600 dark:text-pink-400">
+                      Rp {productPrice.toLocaleString('id-ID')}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowProductFloat(false)}
+                  aria-label="Tutup pratinjau produk"
+                  className="p-1 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-white/70 dark:hover:bg-slate-800 transition shrink-0"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
             <form onSubmit={handleSend} className="border-t border-neutral-200 dark:border-white/10 p-3 flex gap-2">
               <input

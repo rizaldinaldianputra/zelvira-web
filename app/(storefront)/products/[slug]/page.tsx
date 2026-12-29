@@ -123,6 +123,13 @@ export default function ProductPage() {
         merchantId={Number((product as any).merchantId || 1)}
         storeName={(product as any).merchantName || 'Zelvira Official'}
         productName={product.name}
+        productImage={
+          product.thumbnailUrl ||
+          product.imageUrl ||
+          (Array.isArray(product.images) ? product.images[0] : undefined)
+        }
+        productPrice={Number(product.price || 0)}
+        productSlug={product.slug}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
