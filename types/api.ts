@@ -36,4 +36,5 @@ export interface ApiResponse<T> {
 export interface ApiRequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean>;
   silent?: boolean;
+  timeoutMs?: number;
 }

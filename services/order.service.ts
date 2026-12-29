@@ -18,7 +18,9 @@ class OrderServiceClass extends BaseService<Order> {
   }
 
   async checkout(request: CheckoutRequest): Promise<CheckoutResponse> {
-    const res = await apiClient.post<ApiResponse<CheckoutResponse>>('/v1/checkout', request);
+    const res = await apiClient.post<ApiResponse<CheckoutResponse>>('/v1/checkout', request, {
+      timeoutMs: 60000,
+    });
     return res.data;
   }
 
