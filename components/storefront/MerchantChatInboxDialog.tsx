@@ -169,8 +169,8 @@ export function MerchantChatInboxDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full sm:max-w-4xl rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col h-[85vh] sm:h-[620px]">
+    <div className="fixed inset-x-0 top-[76px] bottom-0 z-[90] flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-xs p-0 sm:p-4">
+      <div className="w-full sm:max-w-4xl rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-neutral-200 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col h-full sm:h-[min(620px,calc(100dvh-116px))]">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-white/10 flex items-center justify-between bg-gradient-to-r from-pink-600 to-rose-500 text-white">
           <div className="flex items-center gap-2.5">

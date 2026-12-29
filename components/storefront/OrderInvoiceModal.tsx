@@ -60,7 +60,7 @@ export function OrderInvoiceModal({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto no-print">
+      <div className="fixed inset-x-0 top-[76px] bottom-0 z-[120] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto no-print">
         {/* Style block for print isolation */}
         <style dangerouslySetInnerHTML={{
           __html: `
