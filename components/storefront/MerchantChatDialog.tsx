@@ -11,7 +11,25 @@ interface ChatMsg {
   senderId?: string;
   senderRole?: string;
   content: string;
+  attachmentUrl?: string;
   createdAt?: string;
+}
+
+function isVideoUrl(url: string) {
+  return /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url);
+}
+
+function isImageUrl(url: string) {
+  return /\.(jpeg|jpg|gif|png|webp)(\?.*)?$/i.test(url);
+}
+
+function parseProductCard(content?: string) {
+  if (!content || !content.startsWith('📦 Tanya Produk:')) return null;
+  const lines = content.split('\n').map((l) => l.trim()).filter(Boolean);
+  const name = lines[1] || '';
+  const priceLine = lines.find((l) => l.startsWith('Harga:'))?.replace(/^Harga:\s*/, '') || '';
+  const linkLine = lines.find((l) => l.startsWith('Link:'))?.replace(/^Link:\s*/, '') || '';
+  return { name, price: priceLine, link: linkLine };
 }
 
 function getAuthToken(): string | null {
@@ -202,6 +220,39 @@ export function MerchantChatDialog({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
+  const sendProductCard = () => {
+    if (!roomId || !productName) return;
+    const siteBase = typeof window !== 'undefined' ? window.location.origin : 'https://store.zelvira.co.id';
+    const priceText = typeof productPrice === 'number' && productPrice > 0
+      ? `Rp ${productPrice.toLocaleString('id-ID')}`
+      : '';
+    const linkText = productSlug ? `${siteBase}/products/${productSlug}` : '';
+    const lines = [
+      '📦 Tanya Produk:',
+      productName,
+      priceText ? `Harga: ${priceText}` : '',
+      linkText ? `Link: ${linkText}` : '',
+    ].filter(Boolean);
+
+    const payload = {
+      roomId,
+      senderId: getUserName(),
+      senderRole: 'USER',
+      content: lines.join('\n'),
+      attachmentUrl: productImage || undefined,
+      type: 'CHAT',
+    };
+    if (stompRef.current?.connected) {
+      stompRef.current.publish({
+        destination: `/app/chat/${roomId}/sendMessage`,
+        body: JSON.stringify(payload),
+      });
+    } else {
+      setMessages((prev) => [...prev, payload]);
+    }
+    setShowProductFloat(false);
+  };
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.trim() || !roomId) return;
@@ -301,6 +352,43 @@ export function MerchantChatDialog({
               ) : (
                 messages.map((m, idx) => {
                   const isMe = m.senderRole === 'USER' || m.senderRole === 'CUSTOMER';
+                  const productCard = parseProductCard(m.content);
+                  if (productCard) {
+                    return (
+                      <div key={m.id ?? idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
+                        <div className="w-64 rounded-2xl overflow-hidden bg-white dark:bg-slate-800 border border-pink-200/80 dark:border-pink-900/40 shadow-sm">
+                          {m.attachmentUrl && (
+                            <img
+                              src={m.attachmentUrl}
+                              alt={productCard.name}
+                              className="h-36 w-full object-cover bg-neutral-100"
+                            />
+                          )}
+                          <div className="p-3 space-y-1">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-pink-600">
+                              Detail Produk
+                            </p>
+                            <p className="text-xs font-bold text-neutral-900 dark:text-white line-clamp-2">
+                              {productCard.name}
+                            </p>
+                            {productCard.price && (
+                              <p className="text-sm font-extrabold text-pink-600">{productCard.price}</p>
+                            )}
+                            {productCard.link && (
+                              <a
+                                href={productCard.link}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block mt-1 text-[11px] font-semibold text-pink-600 hover:underline"
+                              >
+                                Lihat Produk →
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <div key={m.id ?? idx} className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}>
                       <div
@@ -310,7 +398,22 @@ export function MerchantChatDialog({
                             : 'bg-white dark:bg-slate-800 border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white rounded-bl-sm'
                         }`}
                       >
-                        {m.content}
+                        {m.content && <p className="whitespace-pre-wrap">{m.content}</p>}
+                        {m.attachmentUrl && (
+                          <div className="mt-2">
+                            {isImageUrl(m.attachmentUrl) ? (
+                              <a href={m.attachmentUrl} target="_blank" rel="noreferrer">
+                                <img src={m.attachmentUrl} alt="lampiran" className="max-w-full max-h-56 rounded-xl object-cover" />
+                              </a>
+                            ) : isVideoUrl(m.attachmentUrl) ? (
+                              <video src={m.attachmentUrl} controls className="max-w-full max-h-56 rounded-xl bg-black" />
+                            ) : (
+                              <a href={m.attachmentUrl} target="_blank" rel="noreferrer" className="text-xs underline">
+                                📎 Lihat Lampiran
+                              </a>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -356,6 +459,13 @@ export function MerchantChatDialog({
                     </p>
                   )}
                 </div>
+                <button
+                  type="button"
+                  onClick={sendProductCard}
+                  className="rounded-xl bg-pink-600 hover:bg-pink-500 px-3 py-1.5 text-[11px] font-bold text-white shrink-0 transition"
+                >
+                  Kirim Produk
+                </button>
                 <button
                   type="button"
                   onClick={() => setShowProductFloat(false)}
