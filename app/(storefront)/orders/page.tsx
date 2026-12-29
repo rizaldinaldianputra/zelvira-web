@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Search, Package, Truck, CheckCircle2, 
-  XCircle, Clock, ChevronRight, ArrowLeft, 
-  Calendar, CreditCard, MapPin, ExternalLink,
-  MessageSquare, Star, Loader2, Wallet, RefreshCw, Printer
+import {
+  Search, Package, Truck, CheckCircle2,
+  XCircle, Clock, ChevronRight,
+  CreditCard, ExternalLink,
+  Loader2, Wallet, RefreshCw, Printer, X
 } from 'lucide-react';
 import Link from 'next/link';
 import Script from 'next/script';
@@ -19,12 +19,12 @@ import { formatImageUrl } from '@/lib/url-utils';
 import { OrderInvoiceModal } from '@/components/storefront/OrderInvoiceModal';
 
 const orderTabs: OrderTab[] = [
-  { id: 'all', label: 'All' },
-  { id: 'PENDING', label: 'To Pay' },
-  { id: 'PROCESSING', label: 'Processing' },
-  { id: 'DELIVERING', label: 'Shipping' },
-  { id: 'COMPLETED', label: 'Completed' },
-  { id: 'CANCELLED', label: 'Cancelled' },
+  { id: 'all', label: 'Semua' },
+  { id: 'PENDING', label: 'Belum Bayar' },
+  { id: 'PROCESSING', label: 'Diproses' },
+  { id: 'DELIVERING', label: 'Dikirim' },
+  { id: 'COMPLETED', label: 'Selesai' },
+  { id: 'CANCELLED', label: 'Dibatalkan' },
 ];
 
 const PAYMENT_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 jam (default Midtrans Snap)
@@ -43,7 +43,7 @@ function getPaymentExpiryInfo(order: Order, nowMs: number) {
   const hours = Math.floor(diff / 3600000);
   const mins = Math.floor((diff % 3600000) / 60000);
   const secs = Math.floor((diff % 60000) / 1000);
-  const remainingLabel = `${hours}j ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}d`;
+  const remainingLabel = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   return { expiresAt, isExpired: false, remainingLabel };
 }
 
@@ -55,6 +55,26 @@ function formatExpiryDate(date: Date): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function getStatusMeta(status: string) {
+  const s = String(status || '').toUpperCase();
+  switch (s) {
+    case 'COMPLETED':
+      return { label: 'Selesai', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2 };
+    case 'DELIVERING':
+      return { label: 'Dikirim', cls: 'bg-blue-50 text-blue-700 border-blue-200', icon: Truck };
+    case 'PROCESSING':
+      return { label: 'Diproses', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: Clock };
+    case 'PAID':
+      return { label: 'Dibayar', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: CheckCircle2 };
+    case 'PENDING':
+      return { label: 'Menunggu Bayar', cls: 'bg-amber-50 text-amber-700 border-amber-200', icon: Wallet };
+    case 'CANCELLED':
+      return { label: 'Dibatalkan', cls: 'bg-rose-50 text-rose-700 border-rose-200', icon: XCircle };
+    default:
+      return { label: s || 'Status', cls: 'bg-neutral-100 text-neutral-600 border-neutral-200', icon: Package };
+  }
 }
 
 export default function OrdersPage() {
@@ -77,8 +97,6 @@ export default function OrdersPage() {
   useEffect(() => {
     setUser(authService.getUser());
     loadOrders();
-    
-    // Listen for auth changes to re-fetch if needed
     const handleAuthChange = () => {
       setUser(authService.getUser());
       loadOrders();
@@ -92,15 +110,16 @@ export default function OrdersPage() {
       setIsLoading(false);
       return;
     }
-    
     setIsLoading(true);
     try {
       const data = await OrderService.getMyOrders();
-      // Sort by date mostly handled by backend, but we can assure descending
-      setOrders(data.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()));
-    } catch (error) {
-      console.error('Failed to load orders', error);
-      toast.error('Failed to load your orders.');
+      setOrders(
+        data.sort(
+          (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+        )
+      );
+    } catch {
+      toast.error('Gagal memuat riwayat pesanan.');
     } finally {
       setIsLoading(false);
     }
@@ -111,16 +130,15 @@ export default function OrdersPage() {
     try {
       const updated = await OrderService.syncPayment(order.id);
       if (updated && (updated.status === 'PAID' || updated.status === 'PROCESSING')) {
-        toast.success(`Pesanan #${order.orderNumber || order.id} terkonfirmasi LUNAS! 🎉`);
+        toast.success(`Pesanan #${order.orderNumber || order.id} terkonfirmasi LUNAS!`);
       } else {
-        toast.info(`Status pesanan: ${updated?.status || 'PENDING'}. Jika Anda baru saja transfer, mohon tunggu 1-2 menit lalu cek kembali.`);
+        toast.info(`Status pesanan: ${updated?.status || 'PENDING'}.`);
       }
       await loadOrders();
       if (selectedOrder && selectedOrder.id === order.id) {
         setSelectedOrder(updated);
       }
-    } catch (error) {
-      console.error('Failed to sync payment status:', error);
+    } catch {
       toast.error('Gagal memeriksa status pembayaran.');
     } finally {
       setSyncingOrderId(null);
@@ -141,17 +159,28 @@ export default function OrdersPage() {
       try {
         toast.info('Menyiapkan gerbang pembayaran...');
         const tokenRes = await OrderService.getPaymentToken(order.id);
-        if (tokenRes && tokenRes.paymentToken) {
+        if (tokenRes?.paymentToken) {
           token = tokenRes.paymentToken;
           order.paymentToken = token;
         }
-        if (tokenRes && tokenRes.paymentUrl) {
+        if (tokenRes?.paymentUrl) {
           paymentUrl = tokenRes.paymentUrl;
           order.paymentUrl = paymentUrl;
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error('Failed to get payment token:', err);
       }
+    }
+
+    // If backend paymentUrl explicitly points to a different Midtrans env than snap.js, open paymentUrl directly
+    const frontendIsProd = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION !== 'false';
+    const urlIsSandbox = !!paymentUrl && paymentUrl.includes('sandbox.midtrans.com');
+    const urlIsProd = !!paymentUrl && paymentUrl.includes('app.midtrans.com') && !urlIsSandbox;
+    const envMismatch = (frontendIsProd && urlIsSandbox) || (!frontendIsProd && urlIsProd);
+
+    if (envMismatch && paymentUrl) {
+      window.open(paymentUrl, '_blank', 'noopener,noreferrer');
+      return;
     }
 
     if (token && window.snap) {
@@ -160,7 +189,7 @@ export default function OrdersPage() {
           toast.success('Pembayaran berhasil!');
           try {
             await OrderService.syncPayment(order.id);
-          } catch (e) {}
+          } catch {}
           await loadOrders();
           setSelectedOrder(null);
         },
@@ -168,393 +197,426 @@ export default function OrdersPage() {
           toast.info('Menunggu pembayaran.');
           try {
             await OrderService.syncPayment(order.id);
-          } catch (e) {}
+          } catch {}
           await loadOrders();
         },
         onError: function () {
           toast.error('Pembayaran gagal atau dibatalkan.');
         },
         onClose: function () {
-          toast.info('Popup pembayaran ditutup. Anda bisa klik Bayar Sekarang lagi sebelum waktu habis.');
+          toast.info('Popup ditutup. Anda bisa bayar lagi sebelum waktu habis.');
         },
       });
     } else if (paymentUrl) {
       window.open(paymentUrl, '_blank', 'noopener,noreferrer');
     } else if (!window.snap) {
-      toast.error('Sistem pembayaran sedang memuat. Mohon tunggu sebentar.');
-    } else if (!token) {
-      toast.error('Token pembayaran tidak ditemukan pada pesanan ini.');
+      toast.error('Sistem pembayaran sedang memuat. Mohon coba sebentar lagi.');
+    } else {
+      toast.error('Token pembayaran tidak ditemukan.');
     }
   };
 
-  // Safe string check wrapper
-  const filteredOrders = orders.filter(order => {
+  const filteredOrders = orders.filter((order) => {
     const matchesTab = activeTab === 'all' || order.status === activeTab;
-    const matchesSearch = String(order.id).toLowerCase().includes(searchQuery.toLowerCase()) || 
-                          order.items.some(item => (item.productName || '').toLowerCase().includes(searchQuery.toLowerCase()));
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      !q ||
+      String(order.orderNumber || order.id).toLowerCase().includes(q) ||
+      order.items.some((item) => (item.productName || '').toLowerCase().includes(q));
     return matchesTab && matchesSearch;
   });
 
   if (!user && !isLoading) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
-         <Package size={48} className="text-neutral-300 mb-6" />
-         <h2 className="text-2xl font-black mb-2">Please login to view orders</h2>
-         <Link href="/login?redirect=/orders" className="text-pink-500 font-bold hover:underline">Log In</Link>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center space-y-3">
+        <Package size={44} className="text-neutral-300" />
+        <h2 className="text-xl font-bold text-neutral-900">Silakan login untuk melihat pesanan</h2>
+        <Link href="/login?redirect=/orders" className="rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-pink-500 transition">
+          Masuk Sekarang
+        </Link>
       </div>
     );
   }
 
   return (
     <>
-      <Script 
-        src={process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION !== 'false' 
-          ? 'https://app.midtrans.com/snap/snap.js' 
-          : 'https://app.sandbox.midtrans.com/snap/snap.js'}
+      <Script
+        src={
+          process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION !== 'false'
+            ? 'https://app.midtrans.com/snap/snap.js'
+            : 'https://app.sandbox.midtrans.com/snap/snap.js'
+        }
         data-client-key={process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY}
         strategy="afterInteractive"
       />
-      
-      <div className="max-w-6xl mx-auto px-4 py-12 min-h-screen">
-        
-        {/* Detail Overlay */}
-        <AnimatePresence>
-          {selectedOrder && (
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
-              onClick={() => setSelectedOrder(null)}
-            >
-              <motion.div 
-                initial={{ scale: 0.9, y: 20 }}
-                animate={{ scale: 1, y: 0 }}
-                exit={{ scale: 0.9, y: 20 }}
-                className="bg-white w-full max-w-2xl rounded-[3rem] overflow-hidden shadow-2xl flex flex-col max-h-[90vh]"
-                onClick={e => e.stopPropagation()}
-              >
-                <div className="bg-neutral-900 p-8 text-white flex justify-between items-center shrink-0">
-                   <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-1">Order Details</p>
-                      <h3 className="text-2xl font-black">{selectedOrder.orderNumber || `SHZ-${selectedOrder.id}`}</h3>
-                   </div>
-                   <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {
-                          setInvoiceOrder(selectedOrder);
-                          setShowInvoiceModal(true);
-                        }}
-                        className="flex items-center gap-1.5 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-all"
-                      >
-                        <Printer size={14} className="text-pink-500" />
-                        <span>Invoice</span>
-                      </button>
-                      <button onClick={() => setSelectedOrder(null)} className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center hover:bg-white/20 transition-all">
-                        <XCircle size={20} />
-                      </button>
-                   </div>
-                </div>
 
-                <div className="p-8 overflow-y-auto space-y-8 flex-1">
-                   {/* Status Hero */}
-                   <div className="flex items-center gap-4 p-6 bg-neutral-50 rounded-[2rem] border border-neutral-100">
-                      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg ${
-                        selectedOrder.status === 'COMPLETED' ? 'bg-green-500 text-white' : 
-                        selectedOrder.status === 'DELIVERING' ? 'bg-blue-500 text-white' : 
-                        selectedOrder.status === 'PENDING' ? 'bg-pink-500 text-white' : 'bg-amber-500 text-white'
-                      }`}>
-                         {selectedOrder.status === 'COMPLETED' ? <CheckCircle2 size={32} /> : 
-                          selectedOrder.status === 'DELIVERING' ? <Truck size={32} /> : 
-                          selectedOrder.status === 'PENDING' ? <Wallet size={32} /> : <Clock size={32} />}
+      <div className="min-h-screen bg-neutral-50/70 pb-20">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 tracking-tight">
+                Riwayat Pesanan
+              </h1>
+              <p className="text-sm text-neutral-500 mt-0.5">
+                Pantau status pesanan dan selesaikan pembayaran Anda.
+              </p>
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-400" />
+              <input
+                type="text"
+                placeholder="Cari nomor pesanan atau produk..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full h-10 pl-10 pr-4 bg-white border border-neutral-200 rounded-xl outline-none focus:border-pink-500 text-xs font-medium transition shadow-xs"
+              />
+            </div>
+          </div>
+
+          {/* Filter Tabs */}
+          <div className="flex overflow-x-auto gap-1.5 pb-1 no-scrollbar">
+            {orderTabs.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition ${
+                    active
+                      ? 'bg-neutral-900 text-white shadow-sm'
+                      : 'bg-white text-neutral-500 hover:text-neutral-900 border border-neutral-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Orders List */}
+          <div className="space-y-3.5">
+            {isLoading ? (
+              <div className="py-20 flex items-center justify-center">
+                <Loader2 className="animate-spin text-pink-500" size={28} />
+              </div>
+            ) : filteredOrders.length > 0 ? (
+              filteredOrders.map((order) => {
+                const statusMeta = getStatusMeta(order.status);
+                const StatusIcon = statusMeta.icon;
+                const firstItem = order.items[0];
+                const exp = order.status === 'PENDING' ? getPaymentExpiryInfo(order, nowMs) : null;
+
+                return (
+                  <div
+                    key={order.id}
+                    className="bg-white rounded-2xl border border-neutral-200/80 p-4 sm:p-5 shadow-xs hover:border-neutral-300 transition space-y-4"
+                  >
+                    {/* Card Top Row */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-100">
+                      <div className="flex items-center gap-2.5 text-xs">
+                        <span className="font-mono font-bold text-neutral-700">
+                          {order.orderNumber || `#${order.id}`}
+                        </span>
+                        <span className="text-neutral-300">•</span>
+                        <span className="text-neutral-500">
+                          {order.createdAt
+                            ? new Date(order.createdAt).toLocaleDateString('id-ID', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                              })
+                            : ''}
+                        </span>
                       </div>
-                      <div>
-                         <h4 className="text-xl font-black capitalize text-neutral-900">{selectedOrder.status.toLowerCase()}</h4>
-                         <p className="text-xs text-neutral-500 font-medium">
-                           {selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleDateString() : ''}
-                         </p>
+
+                      <div className="flex items-center gap-2">
+                        {exp?.expiresAt && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold font-mono border ${
+                              exp.isExpired
+                                ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}
+                          >
+                            <Clock size={11} />
+                            {exp.isExpired ? 'Kadaluarsa' : exp.remainingLabel}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${statusMeta.cls}`}
+                        >
+                          <StatusIcon size={11} />
+                          {statusMeta.label}
+                        </span>
                       </div>
-                      
-                      {selectedOrder.status === 'PENDING' && (() => {
-                        const exp = getPaymentExpiryInfo(selectedOrder, nowMs);
-                        return (
-                          <div className="ml-auto flex flex-col items-end gap-2">
-                            {exp.expiresAt && (
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                                  exp.isExpired
-                                    ? 'bg-red-100 text-red-700'
-                                    : 'bg-amber-100 text-amber-700'
-                                }`}
-                              >
-                                <Clock size={11} />
-                                {exp.isExpired
-                                  ? `Kadaluarsa (${formatExpiryDate(exp.expiresAt)})`
-                                  : `Batas: ${formatExpiryDate(exp.expiresAt)} · ${exp.remainingLabel}`}
-                              </span>
-                            )}
-                            <div className="flex items-center gap-2">
+                    </div>
+
+                    {/* Card Main Row */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <img
+                          src={formatImageUrl(firstItem?.imageUrl || firstItem?.img || '/placeholder.png')}
+                          alt={firstItem?.productName || 'Produk'}
+                          className="w-16 h-16 rounded-xl object-cover bg-neutral-100 shrink-0 border border-neutral-100"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-bold text-neutral-900 truncate">
+                            {firstItem?.productName || firstItem?.name || 'Produk'}
+                          </h3>
+                          <p className="text-xs text-neutral-500 mt-0.5">
+                            {order.items.length > 1
+                              ? `${order.items.length} produk`
+                              : `${firstItem?.quantity || firstItem?.qty || 1} pcs`}
+                            {order.shippingService ? ` · ${order.shippingService}` : ''}
+                          </p>
+                          {exp?.expiresAt && !exp.isExpired && (
+                            <p className="text-[11px] text-amber-600 mt-1">
+                              Bayar sebelum {formatExpiryDate(exp.expiresAt)} WIB
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-neutral-100">
+                        <div className="sm:text-right">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                            Total
+                          </p>
+                          <p className="text-base font-extrabold text-neutral-900">
+                            Rp {(order.totalAmount || order.total || 0).toLocaleString('id-ID')}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {order.status === 'PENDING' && (
+                            <>
                               <button
-                                onClick={() => handleSyncPayment(selectedOrder)}
-                                disabled={syncingOrderId === selectedOrder.id}
-                                className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                                onClick={() => handleSyncPayment(order)}
+                                disabled={syncingOrderId === order.id}
+                                title="Cek status pembayaran"
+                                className="h-9 px-3 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 transition"
                               >
-                                <RefreshCw size={12} className={syncingOrderId === selectedOrder.id ? 'animate-spin' : ''} />
-                                {syncingOrderId === selectedOrder.id ? 'Mengecek...' : 'Cek Status'}
+                                <RefreshCw size={13} className={syncingOrderId === order.id ? 'animate-spin' : ''} />
+                                <span className="hidden md:inline">Cek Status</span>
                               </button>
-                              {!exp.isExpired && (
+                              {!exp?.isExpired && (
                                 <button
-                                  onClick={() => handlePayNow(selectedOrder)}
-                                  className="px-6 py-2.5 bg-pink-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-pink-200"
+                                  onClick={() => handlePayNow(order)}
+                                  className="h-9 px-4 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold transition shadow-sm"
                                 >
                                   Bayar Sekarang
                                 </button>
                               )}
-                            </div>
-                          </div>
-                        );
-                      })()}
-                      {selectedOrder.status === 'COMPLETED' && (
-                         <Link href={`/orders/${selectedOrder.id}/complete`} className="ml-auto px-6 py-2.5 bg-neutral-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">
-                            Rate Items
-                         </Link>
-                      )}
-                   </div>
-
-                   {/* Items */}
-                   <div className="space-y-4">
-                      <h5 className="text-[10px] font-black uppercase tracking-widest text-neutral-400 pl-4">Order Items</h5>
-                      {selectedOrder.items.map((item: OrderItem, i: number) => (
-                        <div key={i} className="flex items-center gap-4 p-4 border border-neutral-100 rounded-2xl">
-                           <img src={formatImageUrl(item.imageUrl || item.img || '/placeholder.png')} alt={item.productName || item.name} className="w-16 h-16 rounded-xl object-cover bg-neutral-100" />
-                           <div className="flex-1">
-                              <p className="text-sm font-black text-neutral-900">{item.productName || item.name}</p>
-                              <p className="text-xs text-neutral-400">Qty: {item.quantity || item.qty}</p>
-                           </div>
-                           <p className="font-black">Rp {((item.quantity || item.qty || 1) * item.price).toLocaleString()}</p>
+                            </>
+                          )}
+                          <button
+                            onClick={() => setSelectedOrder(order)}
+                            className="h-9 px-3.5 rounded-xl border border-neutral-200 bg-white hover:bg-neutral-50 text-neutral-700 text-xs font-semibold flex items-center gap-1 transition"
+                          >
+                            Detail <ChevronRight size={14} />
+                          </button>
                         </div>
-                      ))}
-                   </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="py-20 bg-white rounded-2xl border border-dashed border-neutral-200 text-center space-y-2">
+                <Package size={32} className="text-neutral-300 mx-auto" />
+                <p className="text-sm font-semibold text-neutral-700">Belum ada pesanan</p>
+                <p className="text-xs text-neutral-400">Pesanan Anda akan muncul di sini.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
-                   {/* Shipping Info */}
-                   <div className="grid grid-cols-2 gap-4">
-                      <div className="p-6 bg-neutral-50 rounded-[2rem] border border-neutral-100">
-                         <p className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4">Shipping Info</p>
-                         <p className="text-xs font-bold text-neutral-800 leading-relaxed mb-2">
-                            {user?.fullName || 'Customer'}
-                         </p>
-                         <div className="flex items-center gap-2 text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg inline-flex mb-2">
-                           <Truck size={14} /> {selectedOrder.shippingService || selectedOrder.courier || 'Standard Shipping'}
-                         </div>
-                         {selectedOrder.trackingNumber && (
-                           <div className="mt-2 text-[10px] font-black uppercase tracking-widest text-neutral-500">
-                             Tracking: <span className="text-neutral-900">{selectedOrder.trackingNumber}</span>
-                           </div>
-                         )}
-                      </div>
-                      <div className="p-6 bg-neutral-50 rounded-[2rem] border border-neutral-100">
-                         <p className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-4">Payment Info</p>
-                         <div className="flex items-center gap-2 mb-2">
-                            <CreditCard size={14} className="text-neutral-400" />
-                            <span className="text-xs font-black">Midtrans Integration</span>
-                         </div>
-                         <p className={`text-xs font-bold italic ${selectedOrder.status === 'PENDING' ? 'text-amber-500' : 'text-green-500'}`}>
-                           {selectedOrder.status === 'PENDING' ? 'Awaiting Payment' : 'Paid successfully'}
-                         </p>
-                      </div>
-                   </div>
+      {/* Order Detail Modal — Positioned cleanly BELOW fixed Navbar (z-[100]) */}
+      <AnimatePresence>
+        {selectedOrder && (() => {
+          const meta = getStatusMeta(selectedOrder.status);
+          const StatusIcon = meta.icon;
+          const exp = selectedOrder.status === 'PENDING' ? getPaymentExpiryInfo(selectedOrder, nowMs) : null;
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-x-0 top-[76px] bottom-0 bg-black/45 backdrop-blur-xs z-[90] flex items-center justify-center p-3 sm:p-6"
+              onClick={() => setSelectedOrder(null)}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 12 }}
+                className="bg-white w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl border border-neutral-200 flex flex-col max-h-[calc(100dvh-108px)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Modal Header */}
+                <div className="shrink-0 px-6 py-4 border-b border-neutral-200 bg-white flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+                      Detail Pesanan
+                    </p>
+                    <h3 className="text-base sm:text-lg font-extrabold font-mono text-neutral-900 truncate">
+                      {selectedOrder.orderNumber || `#${selectedOrder.id}`}
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => {
+                        setInvoiceOrder(selectedOrder);
+                        setShowInvoiceModal(true);
+                      }}
+                      className="h-9 px-3 rounded-xl border border-neutral-200 hover:bg-neutral-50 text-neutral-700 text-xs font-semibold flex items-center gap-1.5 transition"
+                    >
+                      <Printer size={14} className="text-pink-500" />
+                      <span className="hidden sm:inline">Invoice</span>
+                    </button>
+                    <button
+                      onClick={() => setSelectedOrder(null)}
+                      className="h-9 w-9 rounded-xl border border-neutral-200 hover:bg-neutral-100 text-neutral-500 flex items-center justify-center transition"
+                      aria-label="Tutup detail"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </div>
 
-                   {/* Summary */}
-                   <div className="pt-6 border-t border-neutral-100 flex flex-col sm:flex-row justify-between sm:items-end gap-4">
-                      <div>
-                          <p className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-1">Grand Total</p>
-                          <p className="text-3xl font-black text-pink-500">Rp {(selectedOrder.totalAmount || selectedOrder.total || 0).toLocaleString()}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                {/* Modal Body */}
+                <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+                  {/* Status Strip */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-neutral-50 border border-neutral-200/80">
+                    <div className="flex items-center gap-3">
+                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border ${meta.cls}`}>
+                        <StatusIcon size={13} />
+                        {meta.label}
+                      </span>
+                      {exp?.expiresAt && (
+                        <span
+                          className={`inline-flex items-center gap-1 text-xs font-mono font-bold ${
+                            exp.isExpired ? 'text-rose-600' : 'text-amber-700'
+                          }`}
+                        >
+                          <Clock size={12} />
+                          {exp.isExpired ? 'Kadaluarsa' : `Sisa ${exp.remainingLabel}`}
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedOrder.status === 'PENDING' && (
+                      <div className="flex items-center gap-2">
                         <button
-                          onClick={() => {
-                            setInvoiceOrder(selectedOrder);
-                            setShowInvoiceModal(true);
-                          }}
-                          className="px-5 py-3.5 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 rounded-2xl font-black uppercase tracking-widest text-xs flex items-center gap-2 transition-all"
+                          onClick={() => handleSyncPayment(selectedOrder)}
+                          disabled={syncingOrderId === selectedOrder.id}
+                          className="h-8 px-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                         >
-                          <Printer size={15} /> Cetak Invoice
+                          <RefreshCw size={12} className={syncingOrderId === selectedOrder.id ? 'animate-spin' : ''} />
+                          Cek Status
                         </button>
-                        <Link
-                          href={`/orders/${selectedOrder.id}`}
-                          className="px-6 py-3.5 bg-neutral-900 hover:bg-black text-white rounded-2xl font-black uppercase tracking-widest text-xs flex items-center gap-2 transition-all shadow-lg"
-                        >
-                          <span>Tracking Lengkap</span>
-                          <ExternalLink size={15} />
-                        </Link>
+                        {!exp?.isExpired && (
+                          <button
+                            onClick={() => handlePayNow(selectedOrder)}
+                            className="h-8 px-4 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-bold"
+                          >
+                            Bayar Sekarang
+                          </button>
+                        )}
                       </div>
-                   </div>
+                    )}
+                    {selectedOrder.status === 'COMPLETED' && (
+                      <Link
+                        href={`/orders/${selectedOrder.id}/complete`}
+                        className="h-8 px-4 rounded-xl bg-neutral-900 text-white text-xs font-bold inline-flex items-center"
+                      >
+                        Beri Ulasan
+                      </Link>
+                    )}
+                  </div>
+
+                  {/* Items */}
+                  <div className="space-y-2.5">
+                    <h5 className="text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                      Produk Pesanan
+                    </h5>
+                    {selectedOrder.items.map((item: OrderItem, i: number) => (
+                      <div key={i} className="flex items-center gap-3 p-3 rounded-xl border border-neutral-100 bg-white">
+                        <img
+                          src={formatImageUrl(item.imageUrl || item.img || '/placeholder.png')}
+                          alt={item.productName || item.name}
+                          className="w-12 h-12 rounded-lg object-cover bg-neutral-100 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-neutral-900 truncate">
+                            {item.productName || item.name}
+                          </p>
+                          <p className="text-[11px] text-neutral-500">
+                            {item.quantity || item.qty} x Rp {Number(item.price || 0).toLocaleString('id-ID')}
+                          </p>
+                        </div>
+                        <p className="text-xs sm:text-sm font-bold text-neutral-900 shrink-0">
+                          Rp {((item.quantity || item.qty || 1) * item.price).toLocaleString('id-ID')}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Shipping & Payment Info */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-100 space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Pengiriman</p>
+                      <p className="text-xs font-bold text-neutral-900">
+                        {selectedOrder.shippingRecipient || user?.fullName || '-'}
+                      </p>
+                      <p className="text-[11px] text-neutral-600 inline-flex items-center gap-1">
+                        <Truck size={12} className="text-blue-500" />
+                        {selectedOrder.shippingService || selectedOrder.courier || 'Kurir Reguler'}
+                      </p>
+                      {selectedOrder.trackingNumber && (
+                        <p className="text-[11px] font-mono text-neutral-700">
+                          Resi: <strong>{selectedOrder.trackingNumber}</strong>
+                        </p>
+                      )}
+                    </div>
+                    <div className="p-4 rounded-2xl bg-neutral-50 border border-neutral-100 space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">Pembayaran</p>
+                      <p className="text-xs font-bold text-neutral-900 inline-flex items-center gap-1.5">
+                        <CreditCard size={12} className="text-neutral-500" />
+                        {selectedOrder.paymentMethod || 'Midtrans'}
+                      </p>
+                      <p className={`text-[11px] font-semibold ${selectedOrder.status === 'PENDING' ? 'text-amber-600' : 'text-emerald-600'}`}>
+                        {selectedOrder.status === 'PENDING' ? 'Menunggu Pembayaran' : 'Terverifikasi'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Modal Footer */}
+                <div className="shrink-0 px-6 py-4 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                      Total Pembayaran
+                    </p>
+                    <p className="text-lg font-extrabold text-pink-600">
+                      Rp {(selectedOrder.totalAmount || selectedOrder.total || 0).toLocaleString('id-ID')}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/orders/${selectedOrder.id}`}
+                    className="h-10 px-5 rounded-xl bg-neutral-900 hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                  >
+                    Lacak Lengkap <ExternalLink size={13} />
+                  </Link>
                 </div>
               </motion.div>
             </motion.div>
-          )}
-        </AnimatePresence>
+          );
+        })()}
+      </AnimatePresence>
 
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-          <div>
-            <h1 className="text-4xl font-black text-neutral-900 tracking-tight mb-2">Order History</h1>
-            <p className="text-neutral-500 font-medium">Manage and track your recent stylistic acquisitions.</p>
-          </div>
-          
-          {/* Search */}
-          <div className="relative w-full md:w-80 group">
-            <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400 group-focus-within:text-pink-500 transition-colors" />
-            <input 
-              type="text"
-              placeholder="Search Order ID or Product..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-12 pr-4 py-4 bg-white border border-neutral-100 rounded-2xl outline-none focus:ring-2 ring-pink-400 shadow-xl shadow-black/5 transition-all text-sm font-bold"
-            />
-          </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex overflow-x-auto pb-4 gap-2 mb-8 no-scrollbar">
-          {orderTabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-6 py-3 rounded-full text-xs font-black uppercase tracking-widest whitespace-nowrap transition-all ${
-                activeTab === tab.id 
-                  ? 'bg-neutral-900 text-white shadow-xl shadow-black/20' 
-                  : 'bg-white text-neutral-400 hover:text-neutral-900 border border-neutral-100 hover:border-neutral-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Order List */}
-        <div className="space-y-6">
-          {isLoading ? (
-            <div className="py-24 flex items-center justify-center">
-              <Loader2 className="animate-spin text-pink-500" size={32} />
-            </div>
-          ) : filteredOrders.length > 0 ? (
-            filteredOrders.map((order, i) => (
-              <motion.div
-                key={order.id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i * 0.1, 0.5) }}
-                className="group bg-white rounded-[2.5rem] border border-neutral-100 p-8 shadow-xl shadow-black/5 hover:shadow-black/10 transition-all"
-              >
-                <div className="flex flex-col lg:flex-row justify-between gap-8 lg:items-center">
-                  
-                  {/* Visual Summary */}
-                  <div className="flex items-center gap-6">
-                     <div className="relative">
-                        <img 
-                          src={formatImageUrl(order.items[0]?.imageUrl || order.items[0]?.img || '/placeholder.png')} 
-                          alt="Product" 
-                          className="w-20 h-24 rounded-2xl object-cover shadow-lg bg-neutral-100" 
-                        />
-                        {order.items.length > 1 && (
-                          <div className="absolute -bottom-2 -right-2 w-8 h-8 bg-neutral-900 text-white rounded-full flex items-center justify-center text-[10px] font-black border-4 border-white">
-                             +{order.items.length - 1}
-                          </div>
-                        )}
-                     </div>
-                     <div>
-                        <div className="flex items-center gap-3 mb-1">
-                           <span className="text-[10px] font-black uppercase tracking-widest text-neutral-400">{order.orderNumber || `SHZ-${order.id}`}</span>
-                           <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border ${
-                             order.status === 'COMPLETED' ? 'text-green-500 border-green-100 bg-green-50' :
-                             order.status === 'DELIVERING' ? 'text-blue-500 border-blue-100 bg-blue-50' : 
-                             order.status === 'PENDING' ? 'text-pink-500 border-pink-100 bg-pink-50' : 'text-amber-500 border-amber-100 bg-amber-50'
-                           }`}>
-                             {order.status}
-                           </span>
-                        </div>
-                        <h3 className="text-xl font-black text-neutral-900 mb-1 leading-tight truncate max-w-xs">{order.items[0]?.productName || order.items[0]?.name || 'Product'}</h3>
-                        <p className="text-xs text-neutral-500 font-medium">Placed on {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : ''}</p>
-                        {order.status === 'PENDING' && (() => {
-                          const exp = getPaymentExpiryInfo(order, nowMs);
-                          if (!exp.expiresAt) return null;
-                          return (
-                            <p
-                              className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                                exp.isExpired
-                                  ? 'bg-red-50 text-red-600 border border-red-200'
-                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
-                              }`}
-                            >
-                              <Clock size={11} />
-                              {exp.isExpired
-                                ? `Pembayaran kadaluarsa (${formatExpiryDate(exp.expiresAt)})`
-                                : `Batas bayar: ${formatExpiryDate(exp.expiresAt)} · Sisa ${exp.remainingLabel}`}
-                            </p>
-                          );
-                        })()}
-                     </div>
-                  </div>
-
-                  {/* Right Actions */}
-                  <div className="flex items-center justify-between lg:justify-end gap-12 pt-6 lg:pt-0 border-t lg:border-t-0 border-neutral-50">
-                     <div className="text-left lg:text-right">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-neutral-400 mb-1">Amount</p>
-                        <p className="text-xl font-black text-neutral-900">Rp {(order.totalAmount || order.total || 0).toLocaleString()}</p>
-                     </div>
-                     
-                     <div className="flex gap-2">
-                       {order.status === 'PENDING' && (() => {
-                         const exp = getPaymentExpiryInfo(order, nowMs);
-                         return (
-                           <div className="flex items-center gap-2">
-                             <button
-                               onClick={() => handleSyncPayment(order)}
-                               disabled={syncingOrderId === order.id}
-                               className="flex items-center gap-2 px-4 py-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 disabled:opacity-50 shadow-sm"
-                               title="Sinkronkan status pembayaran ke Midtrans"
-                             >
-                               <RefreshCw size={14} className={syncingOrderId === order.id ? 'animate-spin' : ''} />
-                               <span>{syncingOrderId === order.id ? 'Mengecek...' : 'Cek Status'}</span>
-                             </button>
-                             {!exp.isExpired && (
-                               <button
-                                 onClick={() => handlePayNow(order)}
-                                 className="flex items-center gap-2 px-6 py-4 bg-pink-500 hover:bg-pink-600 text-white rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 shadow-lg shadow-pink-200"
-                               >
-                                 Bayar Sekarang
-                               </button>
-                             )}
-                           </div>
-                         );
-                       })()}
-                       
-                       <button 
-                        onClick={() => setSelectedOrder(order)}
-                        className="flex items-center gap-2 px-6 py-4 bg-neutral-50 hover:bg-neutral-900 text-neutral-900 hover:text-white rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 border border-neutral-100 group-hover:border-neutral-900"
-                       >
-                         View Detail <ChevronRight size={16} />
-                       </button>
-                     </div>
-                  </div>
-
-                </div>
-              </motion.div>
-            ))
-          ) : (
-            <div className="py-24 text-center">
-               <div className="w-20 h-20 bg-neutral-100 rounded-full flex items-center justify-center mx-auto mb-6">
-                  <Package size={32} className="text-neutral-300" />
-               </div>
-               <h3 className="text-xl font-black text-neutral-900 mb-2">No orders found</h3>
-               <p className="text-neutral-500 max-w-xs mx-auto text-sm font-medium">Try adjusting your filters or search query to find what you're looking for.</p>
-            </div>
-          )}
-        </div>
-
-      </div>
-
-      {/* Official Printable & Downloadable Invoice Modal */}
       <OrderInvoiceModal
         order={invoiceOrder}
         isOpen={showInvoiceModal}
