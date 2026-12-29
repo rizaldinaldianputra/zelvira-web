@@ -63,16 +63,16 @@ export default async function StorefrontHome() {
         <FlashSale items={flashSaleItems} />
       ) : null}
 
-      {/* 3. Koleksi Produk Unggulan */}
-      <FeaturedProducts items={featuredItems} initialCatalogProducts={catalogProducts} />
+      {/* 3. Koleksi Produk Unggulan, New Arrivals, Promo Sale (strictly CMS curated) */}
+      <FeaturedProducts items={featuredItems} initialCatalogProducts={[]} />
 
       {/* 4. Exclusive Deals & Promo (With products list) */}
       {dealsItems.length > 0 && (
         <DealsSection items={dealsItems} />
       )}
 
-      {/* 5. Trending Section */}
-      <TrendingSection items={featuredItems} initialProducts={catalogProducts.slice(0, 5)} />
+      {/* 5. Trending Section (strictly CMS curated) */}
+      <TrendingSection items={featuredItems} initialProducts={[]} />
 
       {/* 6. News & Editorial Section */}
       <NewsSection />

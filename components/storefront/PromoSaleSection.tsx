@@ -128,38 +128,7 @@ export default function PromoSaleSection({
         };
       });
 
-    let baseList: Product[] = [...matchedCms];
-
-    // Fallback: Pick catalog products if CMS has NO items
-    if (baseList.length === 0 && effectiveCatalog.length > 0) {
-      const candidates = effectiveCatalog;
-      const discounted = candidates.filter(
-        (p) => p.originalPrice && p.price && p.originalPrice > p.price
-      );
-
-      const itemsToAdd = (discounted.length >= 4 ? discounted : candidates).slice(0, 5).map((p, idx) => {
-        const price = p.price || 149000;
-        const originalPrice =
-          p.originalPrice && p.originalPrice > price
-            ? p.originalPrice
-            : Math.round(price * (1.3 + (idx % 4) * 0.15));
-
-        const discountPct = Math.round(((originalPrice - price) / originalPrice) * 100);
-
-        return {
-          ...p,
-          price,
-          originalPrice,
-          badgeText: `${discountPct}% OFF`,
-          variants: p.variants || [],
-          imageUrl: p.imageUrl,
-        };
-      });
-
-      baseList = itemsToAdd;
-    }
-
-    return baseList;
+    return matchedCms;
   }, [cmsItems, allCatalogProducts, internalCatalog]);
 
   // 2. Filter products based on active tab and search query
@@ -208,6 +177,10 @@ export default function PromoSaleSection({
     setSelectedProductForCart(product);
     setIsCartModalOpen(true);
   };
+
+  if (saleProducts.length === 0) {
+    return null;
+  }
 
   return (
     <section

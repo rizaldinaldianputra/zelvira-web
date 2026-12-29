@@ -68,23 +68,7 @@ export default function NewArrivalsSection({
         imageUrl: item.imageUrl || item.product!.imageUrl,
       }));
 
-    let baseList: Product[] = [...matchedCms];
-
-    // Fallback: Pick catalog products ONLY if CMS has NO items
-    if (baseList.length === 0 && allCatalogProducts.length > 0) {
-      const candidates = [...allCatalogProducts].reverse();
-
-      const itemsToAdd = candidates.slice(0, 5).map((p) => ({
-        ...p,
-        badgeText: 'New Season',
-        variants: p.variants || [],
-        imageUrl: p.imageUrl,
-      }));
-
-      baseList = itemsToAdd;
-    }
-
-    return baseList;
+    return matchedCms;
   }, [cmsItems, allCatalogProducts]);
 
   // 2. Filter products based on search and category tab
@@ -184,6 +168,10 @@ export default function NewArrivalsSection({
     const extracted = Array.from(set);
     return extracted.length > 0 ? extracted : ['All Size'];
   }, [card1Product]);
+
+  if (newProducts.length === 0) {
+    return null;
+  }
 
   return (
     <section

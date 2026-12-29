@@ -124,27 +124,7 @@ function SingleProductSection({
 
     let baseList: Product[] = matchedCms;
 
-    // 2. Fallback to catalog ONLY if CMS has NO items curated for this tag
-    if (baseList.length === 0 && allCatalogProducts.length > 0) {
-      let catalogSlice = [...allCatalogProducts];
-      if (config.tag === 'SALE') {
-        const discounted = catalogSlice.filter((p) => p.originalPrice && p.price && p.originalPrice > p.price);
-        catalogSlice = discounted.length >= 3 ? discounted : catalogSlice.slice(0, 10);
-      } else if (config.tag === 'NEW_ARRIVAL') {
-        catalogSlice = [...catalogSlice].reverse().slice(0, 10);
-      } else {
-        catalogSlice = catalogSlice.slice(0, 10);
-      }
-
-      baseList = catalogSlice.map((p) => ({
-        ...p,
-        badgeText: config.tag === 'BEST_SELLER' ? 'Best Seller' : config.tag === 'SALE' ? 'Sale' : 'New',
-        variants: p.variants || [],
-        imageUrl: p.imageUrl,
-      }));
-    }
-
-    // 3. Apply search filter
+    // 2. Apply search filter (strictly CMS curated items — no catalog fallback)
     if (debouncedSearch) {
       baseList = baseList.filter((p) => p.name?.toLowerCase().includes(debouncedSearch));
     }
@@ -188,6 +168,10 @@ function SingleProductSection({
   };
 
   const IconComponent = config.icon;
+
+  if (sectionProducts.length === 0 && !debouncedSearch) {
+    return null;
+  }
 
   return (
     <section

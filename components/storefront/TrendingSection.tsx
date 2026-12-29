@@ -75,72 +75,27 @@ export default function TrendingSection({ items = [], initialProducts = [] }: Tr
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
-  // Fetch products from ProductService
+  // Strictly display CMS curated TRENDING items (no catalog fallback)
   useEffect(() => {
-    let isCancelled = false;
+    const normalize = (val?: string) => (val || '').toUpperCase().replace(/[\s-]+/g, '_').trim();
+    const cmsTrending: Product[] = (items || [])
+      .filter((i) => (normalize(i.tag) === 'TRENDING' || normalize(i.type) === 'TRENDING_NOW') && i.product)
+      .map((i) => ({
+        ...i.product!,
+        badgeText: i.badgeText || 'Top Trending',
+        imageUrl: i.imageUrl || i.product!.imageUrl,
+        variants: i.product!.variants || [],
+      }));
 
-    const fetchTrendingProducts = async () => {
-      if (currentPage === 0 && !debouncedSearch && products.length > 0) {
-        return;
-      }
-      setIsLoading(true);
-      try {
-        const res = await ProductService.getAll(currentPage, 5, debouncedSearch || undefined);
-        if (isCancelled) return;
+    const filtered = debouncedSearch
+      ? cmsTrending.filter((p) => p.name?.toLowerCase().includes(debouncedSearch.toLowerCase()))
+      : cmsTrending;
 
-        let list: Product[] = [];
-        let totalP = 1;
-        let totalE = 0;
-
-        if (res && res.content) {
-          list = res.content;
-          totalP = res.totalPages || 1;
-          totalE = res.totalElements || res.content.length;
-        } else if (Array.isArray(res)) {
-          list = res.slice(0, 5);
-          totalP = Math.ceil(res.length / 5) || 1;
-          totalE = res.length;
-        }
-
-        // If CMS has curated items tagged 'TRENDING' and on page 0 without search
-        if (currentPage === 0 && !debouncedSearch && items && items.length > 0) {
-          const cmsTrending: Product[] = items
-            .filter((i) => (i.tag?.toUpperCase() === 'TRENDING' || i.type === 'TRENDING_NOW') && i.product)
-            .map((i) => ({
-              ...i.product!,
-              badgeText: i.badgeText || 'Top Trending',
-              imageUrl: i.imageUrl || i.product!.imageUrl,
-              variants: i.product!.variants || [],
-            }));
-
-          if (cmsTrending.length > 0) {
-            list = cmsTrending;
-            totalE = cmsTrending.length;
-            totalP = 1;
-          }
-        }
-
-        setProducts(list);
-        setTotalPages(totalP);
-        setTotalElements(totalE);
-      } catch (err) {
-        console.warn('[TrendingSection] Failed to fetch products:', err);
-        if (!isCancelled) {
-          setProducts([]);
-          setTotalPages(1);
-          setTotalElements(0);
-        }
-      } finally {
-        if (!isCancelled) setIsLoading(false);
-      }
-    };
-
-    fetchTrendingProducts();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [currentPage, debouncedSearch]);
+    setProducts(filtered);
+    setTotalElements(filtered.length);
+    setTotalPages(Math.max(1, Math.ceil(filtered.length / 5)));
+    setIsLoading(false);
+  }, [items, debouncedSearch]);
 
   const handlePageChange = (page: number) => {
     if (page < 0 || page >= totalPages || page === currentPage) return;
@@ -228,6 +183,10 @@ export default function TrendingSection({ items = [], initialProducts = [] }: Tr
 
   const startIndex = totalElements === 0 ? 0 : currentPage * 5 + 1;
   const endIndex = Math.min((currentPage + 1) * 5, totalElements);
+
+  if (products.length === 0 && !debouncedSearch) {
+    return null;
+  }
 
   return (
     <section
