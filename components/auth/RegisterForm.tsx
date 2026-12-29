@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { User, Mail, Lock, Loader2, ArrowRight } from "lucide-react";
+import { User, Mail, Lock, Loader2, ArrowRight, Eye, EyeOff, Check, X } from "lucide-react";
 import Link from 'next/link';
 import PhoneInput, { isValidPhoneNumber } from 'react-phone-number-input';
 import 'react-phone-number-input/style.css';
@@ -28,7 +28,13 @@ const registerSchema = z.object({
   fullName: z.string().min(2, { message: "Full name must be at least 2 characters" }),
   email: z.string().email({ message: "Invalid email address" }),
   phoneNumber: z.string().refine(value => isValidPhoneNumber(value), { message: 'Masukkan nomor WhatsApp yang valid' }),
-  password: z.string().min(6, { message: "Password must be at least 6 characters" }),
+  password: z
+    .string()
+    .min(8, { message: "Password minimal 8 karakter" })
+    .refine(v => /[A-Z]/.test(v), { message: "Harus mengandung minimal 1 huruf besar" })
+    .refine(v => /[a-z]/.test(v), { message: "Harus mengandung minimal 1 huruf kecil" })
+    .refine(v => /[0-9]/.test(v), { message: "Harus mengandung minimal 1 angka" })
+    .refine(v => !/\s/.test(v), { message: "Password tidak boleh mengandung spasi" }),
 });
 
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '0x4AAAAAAHG5JqjnKVoF2V5w';
@@ -36,6 +42,7 @@ const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '0x4AAAAA
 export function RegisterForm() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [captchaToken, setCaptchaToken] = useState('');
   const [captchaResetKey, setCaptchaResetKey] = useState(0);
@@ -148,23 +155,55 @@ export function RegisterForm() {
           <FormField
             control={form.control}
             name="password"
-            render={({ field }) => (
-              <FormItem className="space-y-1">
-                <FormLabel className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Password</FormLabel>
-                <FormControl>
-                  <div className="relative group">
-                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 group-focus-within:text-pink-500 transition-colors" />
-                    <Input
-                      type="password"
-                      placeholder="••••••••"
-                      className="bg-white/50 border-slate-100 pl-11 h-12 rounded-2xl focus:ring-pink-50 transition-all font-medium"
-                      {...field}
-                    />
-                  </div>
-                </FormControl>
-                <FormMessage className="text-[10px] font-bold" />
-              </FormItem>
-            )}
+            render={({ field }) => {
+              const pwd = field.value || '';
+              const checks = [
+                { label: 'Minimal 8 karakter', ok: pwd.length >= 8 },
+                { label: 'Huruf besar (A-Z)', ok: /[A-Z]/.test(pwd) },
+                { label: 'Huruf kecil (a-z)', ok: /[a-z]/.test(pwd) },
+                { label: 'Angka (0-9)', ok: /[0-9]/.test(pwd) },
+              ];
+              return (
+                <FormItem className="space-y-1">
+                  <FormLabel className="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Password</FormLabel>
+                  <FormControl>
+                    <div className="relative group">
+                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300 group-focus-within:text-pink-500 transition-colors" />
+                      <Input
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="••••••••"
+                        className="bg-white/50 border-slate-100 pl-11 pr-11 h-12 rounded-2xl focus:ring-pink-50 transition-all font-medium"
+                        {...field}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(v => !v)}
+                        aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-pink-500 transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </FormControl>
+                  {pwd.length > 0 && (
+                    <div className="grid grid-cols-2 gap-1 pt-1 px-1">
+                      {checks.map((c) => (
+                        <span
+                          key={c.label}
+                          className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+                            c.ok ? 'text-emerald-600' : 'text-slate-400'
+                          }`}
+                        >
+                          {c.ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                          {c.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <FormMessage className="text-[10px] font-bold" />
+                </FormItem>
+              );
+            }}
           />
 
           <div className="space-y-2">

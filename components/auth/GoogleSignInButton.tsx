@@ -31,6 +31,9 @@ interface GoogleSignInButtonProps {
 
 const DEFAULT_CLIENT_ID = '76456849266-1h2btpc4a06lcaoo9d7ku2g8vh9dperu.apps.googleusercontent.com';
 
+let gsiInitialized = false;
+let gsiCallbackRef: ((response: any) => void) | null = null;
+
 export function GoogleSignInButton({
   onSuccess,
   onError,
@@ -72,13 +75,18 @@ export function GoogleSignInButton({
       return;
     }
 
+    gsiCallbackRef = handleCredentialResponse;
+
     try {
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: handleCredentialResponse,
-        auto_select: false,
-        cancel_on_tap_outside: true,
-      });
+      if (!gsiInitialized) {
+        window.google.accounts.id.initialize({
+          client_id: clientId,
+          callback: (res: any) => gsiCallbackRef?.(res),
+          auto_select: false,
+          cancel_on_tap_outside: true,
+        });
+        gsiInitialized = true;
+      }
 
       if (containerRef.current) {
         containerRef.current.innerHTML = '';
