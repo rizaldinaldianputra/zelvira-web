@@ -58,8 +58,10 @@ export function MerchantChatDialog({
   const [loading, setLoading] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [error, setError] = useState('');
+  const [merchantOnline, setMerchantOnline] = useState(false);
   const stompRef = useRef<Client | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const lastEchoRef = useRef<number>(0);
 
   const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api').replace(/\/$/, '');
   const wsBase = apiBase.replace(/\/api\/?$/, '');
@@ -119,6 +121,21 @@ export function MerchantChatDialog({
 
   useEffect(() => {
     if (!open || !roomId) return;
+    setMerchantOnline(false);
+
+    const publishPresence = (client: Client, type: 'JOIN' | 'LEAVE') => {
+      if (!client.connected) return;
+      client.publish({
+        destination: `/app/chat/${roomId}/sendMessage`,
+        body: JSON.stringify({
+          roomId,
+          senderId: getUserName(),
+          senderRole: 'USER',
+          type,
+        }),
+      });
+    };
+
     const client = new Client({
       webSocketFactory: () => new SockJS(`${wsBase}/ws-chat`),
       reconnectDelay: 5000,
@@ -126,15 +143,43 @@ export function MerchantChatDialog({
         client.subscribe(`/topic/room/${roomId}`, (frame) => {
           try {
             const payload = JSON.parse(frame.body);
+            const role = String(payload?.senderRole || '').toUpperCase();
+            const isPeer = role === 'CS' || role === 'ADMIN' || role === 'SELLER' || role === 'MERCHANT';
+
+            if (payload?.type === 'JOIN') {
+              if (isPeer) {
+                setMerchantOnline(true);
+                const now = Date.now();
+                if (now - lastEchoRef.current > 2000) {
+                  lastEchoRef.current = now;
+                  publishPresence(client, 'JOIN');
+                }
+              }
+              return;
+            }
+            if (payload?.type === 'LEAVE') {
+              if (isPeer) setMerchantOnline(false);
+              return;
+            }
+            if (payload?.type === 'TYPING' || payload?.type === 'MODE_CHANGE') {
+              return;
+            }
+            if (isPeer) setMerchantOnline(true);
             setMessages((prev) => [...prev, payload]);
           } catch {}
         });
+        publishPresence(client, 'JOIN');
       },
     });
     client.activate();
     stompRef.current = client;
 
+    const handleBeforeUnload = () => publishPresence(client, 'LEAVE');
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
     return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      publishPresence(client, 'LEAVE');
       client.deactivate();
       stompRef.current = null;
     };
@@ -178,8 +223,24 @@ export function MerchantChatDialog({
               <Store className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-neutral-900 dark:text-white">{storeName}</h3>
-              <p className="text-[11px] text-emerald-500 font-medium">Chat Langsung dengan Toko</p>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-sm text-neutral-900 dark:text-white">{storeName}</h3>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    merchantOnline
+                      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                      : 'bg-neutral-100 text-neutral-500 dark:bg-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      merchantOnline ? 'bg-emerald-500 animate-pulse' : 'bg-neutral-400'
+                    }`}
+                  />
+                  {merchantOnline ? 'Online' : 'Offline'}
+                </span>
+              </div>
+              <p className="text-[11px] text-neutral-500 dark:text-slate-400">Chat Langsung dengan Toko</p>
             </div>
           </div>
           <button
