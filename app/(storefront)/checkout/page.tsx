@@ -111,12 +111,16 @@ export default function CheckoutPage() {
     }
   };
 
-  // 2. Load available vouchers
+  // 2. Load available vouchers (filtered strictly by activeMerchantId)
   const loadAvailableVouchers = async () => {
     try {
       const list = await VoucherService.getAvailable();
       if (Array.isArray(list)) {
-        setAvailableVouchers(list.filter(v => v.isActive));
+        setAvailableVouchers(
+          list.filter(
+            (v) => v.isActive && (!v.merchantId || Number(v.merchantId) === Number(activeMerchantId))
+          )
+        );
       }
     } catch (e) {
       console.error('Failed to load available vouchers', e);
@@ -228,6 +232,11 @@ export default function CheckoutPage() {
 
       if (!matched || !matched.isActive) {
         toast.error('Voucher tidak ditemukan atau sudah tidak aktif');
+        return;
+      }
+
+      if (matched.merchantId && Number(matched.merchantId) !== Number(activeMerchantId)) {
+        toast.error('Voucher ini hanya berlaku untuk toko lain.');
         return;
       }
 

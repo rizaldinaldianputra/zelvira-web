@@ -1,5 +1,6 @@
 export interface Voucher {
   id: number;
+  merchantId?: number;
   code: string;
   discountAmount: number;
   minPurchase: number;
