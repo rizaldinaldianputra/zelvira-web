@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
-import Link from 'next/link';
+import { useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
 import {
   Store,
   MapPin,
@@ -19,10 +19,10 @@ import {
   Check,
   SlidersHorizontal,
   Sparkles,
-} from 'lucide-react';
-import ProductCard from '@/components/storefront/ProductCard';
-import { MerchantChatDialog } from '@/components/storefront/MerchantChatDialog';
-import type { Product } from '@/types/product';
+} from "lucide-react";
+import ProductCard from "@/components/storefront/ProductCard";
+import { MerchantChatDialog } from "@/components/storefront/MerchantChatDialog";
+import type { Product } from "@/types/product";
 
 interface Merchant {
   id: number;
@@ -37,7 +37,7 @@ interface Merchant {
   isHolidayMode?: boolean;
 }
 
-type SortOption = 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC' | 'RATING_DESC';
+type SortOption = "DEFAULT" | "PRICE_ASC" | "PRICE_DESC" | "RATING_DESC";
 
 const PAGE_SIZE = 12;
 
@@ -51,11 +51,11 @@ export default function MerchantStorePage() {
   const [loading, setLoading] = useState(true);
   const [loadingProducts, setLoadingProducts] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortOption>('DEFAULT');
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortOption>("DEFAULT");
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.zelvira.co.id/api';
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "https://api.zelvira.co.id/api";
 
   useEffect(() => {
     if (!slug) return;
@@ -88,12 +88,12 @@ export default function MerchantStorePage() {
     (async () => {
       try {
         const res = await fetch(
-          `${baseUrl}/merchants/${merchant.id}/products?page=${page}&size=${PAGE_SIZE}`
+          `${baseUrl}/merchants/${merchant.id}/products?page=${page}&size=${PAGE_SIZE}`,
         );
-        if (!res.ok) throw new Error('Merchant products endpoint error');
+        if (!res.ok) throw new Error("Merchant products endpoint error");
         const pJson = await res.json();
         const pData = pJson?.data ?? pJson;
-        if (!Array.isArray(pData?.content)) throw new Error('Invalid products payload');
+        if (!Array.isArray(pData?.content)) throw new Error("Invalid products payload");
         if (!active) return;
         const items = normalize(pData.content);
         setProducts(items);
@@ -108,7 +108,9 @@ export default function MerchantStorePage() {
             : Array.isArray(fbJson?.data?.content)
               ? fbJson.data.content
               : [];
-          const filtered = normalize(all.filter((p: any) => Number(p?.merchantId) === Number(merchant.id)));
+          const filtered = normalize(
+            all.filter((p: any) => Number(p?.merchantId) === Number(merchant.id)),
+          );
           const start = page * PAGE_SIZE;
           if (!active) return;
           setProducts(filtered.slice(start, start + PAGE_SIZE));
@@ -138,7 +140,7 @@ export default function MerchantStorePage() {
         : 0;
     const totalReviews = products.reduce((s, p: any) => s + Number(p?.reviewCount || 0), 0);
     return {
-      avgRating: avg > 0 ? avg.toFixed(1) : 'Baru',
+      avgRating: avg > 0 ? avg.toFixed(1) : "Baru",
       hasRating: avg > 0,
       totalReviews,
     };
@@ -148,23 +150,28 @@ export default function MerchantStorePage() {
     let list = [...products];
     const q = searchQuery.trim().toLowerCase();
     if (q) {
-      list = list.filter((p: any) =>
-        String(p?.name || '').toLowerCase().includes(q) ||
-        String(p?.category?.name || '').toLowerCase().includes(q)
+      list = list.filter(
+        (p: any) =>
+          String(p?.name || "")
+            .toLowerCase()
+            .includes(q) ||
+          String(p?.category?.name || "")
+            .toLowerCase()
+            .includes(q),
       );
     }
-    if (sortBy === 'PRICE_ASC') {
+    if (sortBy === "PRICE_ASC") {
       list.sort((a: any, b: any) => Number(a?.price || 0) - Number(b?.price || 0));
-    } else if (sortBy === 'PRICE_DESC') {
+    } else if (sortBy === "PRICE_DESC") {
       list.sort((a: any, b: any) => Number(b?.price || 0) - Number(a?.price || 0));
-    } else if (sortBy === 'RATING_DESC') {
+    } else if (sortBy === "RATING_DESC") {
       list.sort((a: any, b: any) => Number(b?.averageRating || 0) - Number(a?.averageRating || 0));
     }
     return list;
   }, [products, searchQuery, sortBy]);
 
   const handleShare = () => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
     navigator.clipboard?.writeText(window.location.href).then(() => {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
@@ -193,7 +200,9 @@ export default function MerchantStorePage() {
           <div className="mx-auto h-16 w-16 rounded-2xl bg-pink-50 dark:bg-pink-950/40 text-pink-500 flex items-center justify-center">
             <Store className="h-8 w-8" />
           </div>
-          <h1 className="text-xl font-bold text-neutral-900 dark:text-white">Toko Tidak Ditemukan</h1>
+          <h1 className="text-xl font-bold text-neutral-900 dark:text-white">
+            Toko Tidak Ditemukan
+          </h1>
           <p className="text-sm text-neutral-500 dark:text-slate-400">
             Toko merchant yang Anda cari mungkin belum aktif atau alamat URL berubah.
           </p>
@@ -226,8 +235,12 @@ export default function MerchantStorePage() {
             onClick={handleShare}
             className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-semibold text-neutral-600 dark:text-slate-300 hover:border-pink-400 hover:text-pink-600 transition shadow-xs"
           >
-            {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Share2 className="h-3.5 w-3.5" />}
-            {copiedLink ? 'Tautan Disalin' : 'Bagikan Toko'}
+            {copiedLink ? (
+              <Check className="h-3.5 w-3.5 text-emerald-500" />
+            ) : (
+              <Share2 className="h-3.5 w-3.5" />
+            )}
+            {copiedLink ? "Tautan Disalin" : "Bagikan Toko"}
           </button>
         </div>
 
@@ -256,12 +269,12 @@ export default function MerchantStorePage() {
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold shadow-md backdrop-blur-sm ${
                   merchant.isHolidayMode
-                    ? 'bg-amber-500/95 text-white'
-                    : 'bg-emerald-500/95 text-white'
+                    ? "bg-amber-500/95 text-white"
+                    : "bg-emerald-500/95 text-white"
                 }`}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-white" />
-                {merchant.isHolidayMode ? 'Sedang Libur' : 'Toko Buka'}
+                {merchant.isHolidayMode ? "Sedang Libur" : "Toko Buka"}
               </span>
             </div>
           </div>
@@ -301,7 +314,7 @@ export default function MerchantStorePage() {
                     {(merchant.cityName || merchant.provinceName) && (
                       <span className="inline-flex items-center gap-1.5">
                         <MapPin className="h-3.5 w-3.5 text-pink-500 shrink-0" />
-                        {[merchant.cityName, merchant.provinceName].filter(Boolean).join(', ')}
+                        {[merchant.cityName, merchant.provinceName].filter(Boolean).join(", ")}
                       </span>
                     )}
                     {merchant.operatingHours && (
@@ -330,7 +343,9 @@ export default function MerchantStorePage() {
             <div className="mt-7 grid grid-cols-3 divide-x divide-neutral-200/80 dark:divide-white/10 rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50/80 dark:bg-slate-800/50 py-4">
               <div className="text-center px-3">
                 <p className="inline-flex items-center justify-center gap-1.5 text-lg sm:text-xl font-extrabold text-neutral-900 dark:text-white">
-                  <Star className={`h-4 w-4 sm:h-5 sm:w-5 ${storeStats.hasRating ? 'fill-amber-400 text-amber-400' : 'text-neutral-300'}`} />
+                  <Star
+                    className={`h-4 w-4 sm:h-5 sm:w-5 ${storeStats.hasRating ? "fill-amber-400 text-amber-400" : "text-neutral-300"}`}
+                  />
                   {storeStats.avgRating}
                 </p>
                 <p className="text-[11px] font-medium text-neutral-500 dark:text-slate-400 mt-0.5">
@@ -430,12 +445,12 @@ export default function MerchantStorePage() {
                 <Package className="h-7 w-7" />
               </div>
               <p className="text-sm font-semibold text-neutral-700 dark:text-slate-200">
-                {searchQuery ? 'Produk tidak ditemukan' : 'Belum ada produk di toko ini'}
+                {searchQuery ? "Produk tidak ditemukan" : "Belum ada produk di toko ini"}
               </p>
               <p className="text-xs text-neutral-400">
                 {searchQuery
                   ? `Tidak ada hasil untuk kata kunci "${searchQuery}".`
-                  : 'Nantikan koleksi terbaru dari toko ini segera.'}
+                  : "Nantikan koleksi terbaru dari toko ini segera."}
               </p>
             </div>
           ) : (
@@ -458,20 +473,22 @@ export default function MerchantStorePage() {
                     <ChevronLeft className="h-4 w-4" /> Sebelumnya
                   </button>
 
-                  {Array.from({ length: totalPages }).slice(0, 7).map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setPage(idx)}
-                      className={`h-9 w-9 rounded-xl text-xs font-bold transition ${
-                        idx === page
-                          ? 'bg-pink-600 text-white shadow-md shadow-pink-600/20'
-                          : 'border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-600 dark:text-slate-300 hover:border-pink-400'
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  ))}
+                  {Array.from({ length: totalPages })
+                    .slice(0, 7)
+                    .map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setPage(idx)}
+                        className={`h-9 w-9 rounded-xl text-xs font-bold transition ${
+                          idx === page
+                            ? "bg-pink-600 text-white shadow-md shadow-pink-600/20"
+                            : "border border-neutral-200 dark:border-white/10 bg-white dark:bg-slate-900 text-neutral-600 dark:text-slate-300 hover:border-pink-400"
+                        }`}
+                      >
+                        {idx + 1}
+                      </button>
+                    ))}
 
                   <button
                     type="button"
