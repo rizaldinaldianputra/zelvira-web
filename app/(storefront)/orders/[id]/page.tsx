@@ -47,12 +47,37 @@ import { OrderInvoiceModal } from '@/components/storefront/OrderInvoiceModal';
 import { formatImageUrl } from '@/lib/url-utils';
 import { ShippingService, TrackingResult } from '@/services/shipping.service';
 
+const PAYMENT_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 jam (default Midtrans Snap)
+
+function getExpiry(createdAt?: string, nowMs = Date.now()) {
+  const createdMs = createdAt ? new Date(createdAt).getTime() : 0;
+  if (!createdMs || Number.isNaN(createdMs)) return null;
+  const expiresAt = new Date(createdMs + PAYMENT_EXPIRY_MS);
+  const diff = expiresAt.getTime() - nowMs;
+  if (diff <= 0) {
+    return { expiresAt, isExpired: true, hh: '00', mm: '00', ss: '00' };
+  }
+  return {
+    expiresAt,
+    isExpired: false,
+    hh: String(Math.floor(diff / 3600000)).padStart(2, '0'),
+    mm: String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0'),
+    ss: String(Math.floor((diff % 60000) / 1000)).padStart(2, '0'),
+  };
+}
+
 export default function OrderTrackingPage() {
   const { id } = useParams();
   const [order, setOrder] = useState<Order | null>(null);
   const [task, setTask] = useState<WorkflowTask | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const { toast } = useToast();
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Action State
   const [showComplaintDialog, setShowComplaintDialog] = useState(false);
@@ -117,6 +142,16 @@ export default function OrderTrackingPage() {
   };
 
   const handlePayNow = () => {
+    if (!order) return;
+    const exp = getExpiry(order.createdAt, nowMs);
+    if (exp?.isExpired) {
+      toast({ title: 'Pembayaran Kadaluarsa', description: 'Batas waktu pembayaran untuk pesanan ini telah habis.', variant: 'destructive' });
+      return;
+    }
+    if (!order.paymentToken && order.paymentUrl) {
+      window.open(order.paymentUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (!order?.paymentToken) {
       toast({ title: 'Token Pembayaran Hilang', description: 'Silakan hubungi customer service kami.', variant: 'destructive' });
       return;
@@ -274,25 +309,30 @@ export default function OrderTrackingPage() {
 
             {/* Top Action Buttons */}
             <div className="flex flex-wrap items-center gap-2.5">
-              {order.status === 'PENDING' && (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={handleSyncStatus}
-                    disabled={isSyncing}
-                    className="rounded-2xl border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs shadow-sm h-11"
-                  >
-                    <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-                    {isSyncing ? 'Memeriksa...' : 'Cek Status Pembayaran'}
-                  </Button>
-                  <Button
-                    onClick={handlePayNow}
-                    className="rounded-2xl bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs shadow-md shadow-pink-200 h-11 px-5"
-                  >
-                    Bayar Sekarang
-                  </Button>
-                </>
-              )}
+              {order.status === 'PENDING' && (() => {
+                const exp = getExpiry(order.createdAt, nowMs);
+                return (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={handleSyncStatus}
+                      disabled={isSyncing}
+                      className="rounded-2xl border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold text-xs shadow-sm h-11"
+                    >
+                      <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+                      {isSyncing ? 'Memeriksa...' : 'Cek Status Pembayaran'}
+                    </Button>
+                    {!exp?.isExpired && (
+                      <Button
+                        onClick={handlePayNow}
+                        className="rounded-2xl bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs shadow-md shadow-pink-200 h-11 px-5"
+                      >
+                        Bayar Sekarang
+                      </Button>
+                    )}
+                  </>
+                );
+              })()}
 
               <Button
                 variant="outline"
@@ -312,6 +352,66 @@ export default function OrderTrackingPage() {
               </motion.div>
             </div>
           </div>
+
+          {/* Live Payment Expiry Countdown Banner */}
+          {order.status === 'PENDING' && (() => {
+            const exp = getExpiry(order.createdAt, nowMs);
+            if (!exp) return null;
+            return (
+              <div
+                className={`rounded-3xl border px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm ${
+                  exp.isExpired
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-amber-50 border-amber-200 text-amber-900'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                    exp.isExpired ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-600'
+                  }`}>
+                    <Clock size={20} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-wider">
+                      {exp.isExpired ? 'Batas Waktu Pembayaran Berakhir' : 'Selesaikan Pembayaran Sebelum'}
+                    </p>
+                    <p className="text-sm font-bold">
+                      {exp.expiresAt.toLocaleString('id-ID', {
+                        day: '2-digit',
+                        month: 'long',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}{' '}
+                      WIB
+                    </p>
+                  </div>
+                </div>
+
+                {exp.isExpired ? (
+                  <span className="inline-flex items-center justify-center rounded-xl bg-red-600 text-white px-4 py-2 text-xs font-black uppercase tracking-widest">
+                    Kadaluarsa
+                  </span>
+                ) : (
+                  <div className="flex items-center gap-1.5 font-mono">
+                    {[
+                      { val: exp.hh, label: 'Jam' },
+                      { val: exp.mm, label: 'Mnt' },
+                      { val: exp.ss, label: 'Dtk' },
+                    ].map((unit, idx) => (
+                      <React.Fragment key={unit.label}>
+                        {idx > 0 && <span className="text-lg font-black text-amber-500">:</span>}
+                        <div className="min-w-[52px] rounded-xl bg-amber-500 text-white px-2.5 py-1.5 text-center shadow-sm">
+                          <div className="text-lg font-black leading-none tabular-nums">{unit.val}</div>
+                          <div className="text-[9px] font-bold uppercase opacity-90 mt-0.5">{unit.label}</div>
+                        </div>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {/* Left 2 Cols: Tracking & Address & Payment */}
