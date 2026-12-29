@@ -25,10 +25,10 @@ export default function DealsSection({ items }: DealsSectionProps) {
   >([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // GSAP scroll-triggered entrance transition
+  // GSAP scroll-triggered reveal only on header to prevent banner/cards staying invisible
   useGsapSectionReveal({
     targetRef: sectionRef,
-    selector: '.deals-header, .deals-banner, .deals-grid',
+    selector: '.deals-header',
     stagger: 0.12,
   });
 
@@ -43,10 +43,15 @@ export default function DealsSection({ items }: DealsSectionProps) {
           return;
         }
 
-        // Fetch products for all deals
+        // Prefer products already embedded by backend ContentService, else fetch by productIds
         const result = await Promise.all(
           items.map(async (deal) => {
-            const rawIds = (deal as any).productIds || '';
+            const embedded = (deal as any).products;
+            if (Array.isArray(embedded) && embedded.length > 0) {
+              return { deal, products: embedded as Product[] };
+            }
+
+            const rawIds = String((deal as any).productIds || '');
             const ids = rawIds
               .split(',')
               .map((s: string) => Number(s.trim()))
@@ -63,17 +68,6 @@ export default function DealsSection({ items }: DealsSectionProps) {
               } catch (e) {
                 console.warn(`[DealsSection] Failed to load products for deal ${deal.id}:`, e);
               }
-            }
-
-            // Fallback: If no products configured for this deal, fetch some discount products
-            if (dealProducts.length === 0) {
-              try {
-                const catalogRes = await ProductService.getAll(0, 8);
-                const catalog = catalogRes?.content || (Array.isArray(catalogRes) ? catalogRes : []);
-                // Prioritize products with discount
-                const saleProducts = catalog.filter((p) => p.originalPrice && p.price && p.originalPrice > p.price);
-                dealProducts = (saleProducts.length > 0 ? saleProducts : catalog).slice(0, 4);
-              } catch { }
             }
 
             return {
