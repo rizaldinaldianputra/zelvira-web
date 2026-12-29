@@ -27,6 +27,36 @@ const orderTabs: OrderTab[] = [
   { id: 'CANCELLED', label: 'Cancelled' },
 ];
 
+const PAYMENT_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 jam (default Midtrans Snap)
+
+function getPaymentExpiryInfo(order: Order, nowMs: number) {
+  const createdMs = order.createdAt ? new Date(order.createdAt).getTime() : 0;
+  if (!createdMs || Number.isNaN(createdMs)) {
+    return { expiresAt: null as Date | null, isExpired: false, remainingLabel: '' };
+  }
+  const expiresMs = createdMs + PAYMENT_EXPIRY_MS;
+  const diff = expiresMs - nowMs;
+  const expiresAt = new Date(expiresMs);
+  if (diff <= 0) {
+    return { expiresAt, isExpired: true, remainingLabel: 'Kadaluarsa' };
+  }
+  const hours = Math.floor(diff / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  const remainingLabel = `${hours}j ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}d`;
+  return { expiresAt, isExpired: false, remainingLabel };
+}
+
+function formatExpiryDate(date: Date): string {
+  return date.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function OrdersPage() {
   const [activeTab, setActiveTab] = useState<OrderStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -37,6 +67,12 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [syncingOrderId, setSyncingOrderId] = useState<number | string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     setUser(authService.getUser());
@@ -92,7 +128,14 @@ export default function OrdersPage() {
   };
 
   const handlePayNow = async (order: Order) => {
+    const expiry = getPaymentExpiryInfo(order, nowMs);
+    if (expiry.isExpired) {
+      toast.error('Batas waktu pembayaran untuk pesanan ini sudah habis.');
+      return;
+    }
+
     let token = order.paymentToken;
+    let paymentUrl = order.paymentUrl;
 
     if (!token && order.id) {
       try {
@@ -102,6 +145,10 @@ export default function OrdersPage() {
           token = tokenRes.paymentToken;
           order.paymentToken = token;
         }
+        if (tokenRes && tokenRes.paymentUrl) {
+          paymentUrl = tokenRes.paymentUrl;
+          order.paymentUrl = paymentUrl;
+        }
       } catch (err: any) {
         console.error('Failed to get payment token:', err);
       }
@@ -109,28 +156,30 @@ export default function OrdersPage() {
 
     if (token && window.snap) {
       window.snap.pay(token, {
-        onSuccess: async function (result: any) {
+        onSuccess: async function () {
           toast.success('Pembayaran berhasil!');
           try {
             await OrderService.syncPayment(order.id);
           } catch (e) {}
-          await loadOrders(); 
+          await loadOrders();
           setSelectedOrder(null);
         },
-        onPending: async function (result: any) {
+        onPending: async function () {
           toast.info('Menunggu pembayaran.');
           try {
             await OrderService.syncPayment(order.id);
           } catch (e) {}
           await loadOrders();
         },
-        onError: function (result: any) {
+        onError: function () {
           toast.error('Pembayaran gagal atau dibatalkan.');
         },
         onClose: function () {
-          toast.info('Popup pembayaran ditutup.');
-        }
+          toast.info('Popup pembayaran ditutup. Anda bisa klik Bayar Sekarang lagi sebelum waktu habis.');
+        },
       });
+    } else if (paymentUrl) {
+      window.open(paymentUrl, '_blank', 'noopener,noreferrer');
     } else if (!window.snap) {
       toast.error('Sistem pembayaran sedang memuat. Mohon tunggu sebentar.');
     } else if (!token) {
@@ -159,7 +208,7 @@ export default function OrdersPage() {
   return (
     <>
       <Script 
-        src={process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION === 'true' 
+        src={process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION !== 'false' 
           ? 'https://app.midtrans.com/snap/snap.js' 
           : 'https://app.sandbox.midtrans.com/snap/snap.js'}
         data-client-key={process.env.NEXT_PUBLIC_MIDTRANS_CLIENT_KEY}
@@ -226,21 +275,45 @@ export default function OrdersPage() {
                          </p>
                       </div>
                       
-                      {selectedOrder.status === 'PENDING' && (
-                         <div className="ml-auto flex items-center gap-2">
-                           <button
-                             onClick={() => handleSyncPayment(selectedOrder)}
-                             disabled={syncingOrderId === selectedOrder.id}
-                             className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
-                           >
-                             <RefreshCw size={12} className={syncingOrderId === selectedOrder.id ? 'animate-spin' : ''} />
-                             {syncingOrderId === selectedOrder.id ? 'Mengecek...' : 'Cek Status'}
-                           </button>
-                           <button onClick={() => handlePayNow(selectedOrder)} className="px-6 py-2.5 bg-pink-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-pink-200">
-                             Pay Now
-                           </button>
-                         </div>
-                      )}
+                      {selectedOrder.status === 'PENDING' && (() => {
+                        const exp = getPaymentExpiryInfo(selectedOrder, nowMs);
+                        return (
+                          <div className="ml-auto flex flex-col items-end gap-2">
+                            {exp.expiresAt && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                                  exp.isExpired
+                                    ? 'bg-red-100 text-red-700'
+                                    : 'bg-amber-100 text-amber-700'
+                                }`}
+                              >
+                                <Clock size={11} />
+                                {exp.isExpired
+                                  ? `Kadaluarsa (${formatExpiryDate(exp.expiresAt)})`
+                                  : `Batas: ${formatExpiryDate(exp.expiresAt)} · ${exp.remainingLabel}`}
+                              </span>
+                            )}
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleSyncPayment(selectedOrder)}
+                                disabled={syncingOrderId === selectedOrder.id}
+                                className="px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center gap-1.5 disabled:opacity-50"
+                              >
+                                <RefreshCw size={12} className={syncingOrderId === selectedOrder.id ? 'animate-spin' : ''} />
+                                {syncingOrderId === selectedOrder.id ? 'Mengecek...' : 'Cek Status'}
+                              </button>
+                              {!exp.isExpired && (
+                                <button
+                                  onClick={() => handlePayNow(selectedOrder)}
+                                  className="px-6 py-2.5 bg-pink-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-lg shadow-pink-200"
+                                >
+                                  Bayar Sekarang
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })()}
                       {selectedOrder.status === 'COMPLETED' && (
                          <Link href={`/orders/${selectedOrder.id}/complete`} className="ml-auto px-6 py-2.5 bg-neutral-900 text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all">
                             Rate Items
@@ -402,6 +475,24 @@ export default function OrdersPage() {
                         </div>
                         <h3 className="text-xl font-black text-neutral-900 mb-1 leading-tight truncate max-w-xs">{order.items[0]?.productName || order.items[0]?.name || 'Product'}</h3>
                         <p className="text-xs text-neutral-500 font-medium">Placed on {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : ''}</p>
+                        {order.status === 'PENDING' && (() => {
+                          const exp = getPaymentExpiryInfo(order, nowMs);
+                          if (!exp.expiresAt) return null;
+                          return (
+                            <p
+                              className={`mt-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                exp.isExpired
+                                  ? 'bg-red-50 text-red-600 border border-red-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              }`}
+                            >
+                              <Clock size={11} />
+                              {exp.isExpired
+                                ? `Pembayaran kadaluarsa (${formatExpiryDate(exp.expiresAt)})`
+                                : `Batas bayar: ${formatExpiryDate(exp.expiresAt)} · Sisa ${exp.remainingLabel}`}
+                            </p>
+                          );
+                        })()}
                      </div>
                   </div>
 
@@ -413,25 +504,30 @@ export default function OrdersPage() {
                      </div>
                      
                      <div className="flex gap-2">
-                       {order.status === 'PENDING' && (
-                         <div className="flex items-center gap-2">
-                           <button 
-                             onClick={() => handleSyncPayment(order)}
-                             disabled={syncingOrderId === order.id}
-                             className="flex items-center gap-2 px-4 py-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 disabled:opacity-50 shadow-sm"
-                             title="Sinkronkan status pembayaran ke Midtrans"
-                           >
-                             <RefreshCw size={14} className={syncingOrderId === order.id ? 'animate-spin' : ''} />
-                             <span>{syncingOrderId === order.id ? 'Mengecek...' : 'Cek Status'}</span>
-                           </button>
-                           <button 
-                            onClick={() => handlePayNow(order)}
-                            className="flex items-center gap-2 px-6 py-4 bg-pink-500 hover:bg-pink-600 text-white rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 shadow-lg shadow-pink-200"
-                           >
-                             Pay Now
-                           </button>
-                         </div>
-                       )}
+                       {order.status === 'PENDING' && (() => {
+                         const exp = getPaymentExpiryInfo(order, nowMs);
+                         return (
+                           <div className="flex items-center gap-2">
+                             <button
+                               onClick={() => handleSyncPayment(order)}
+                               disabled={syncingOrderId === order.id}
+                               className="flex items-center gap-2 px-4 py-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 disabled:opacity-50 shadow-sm"
+                               title="Sinkronkan status pembayaran ke Midtrans"
+                             >
+                               <RefreshCw size={14} className={syncingOrderId === order.id ? 'animate-spin' : ''} />
+                               <span>{syncingOrderId === order.id ? 'Mengecek...' : 'Cek Status'}</span>
+                             </button>
+                             {!exp.isExpired && (
+                               <button
+                                 onClick={() => handlePayNow(order)}
+                                 className="flex items-center gap-2 px-6 py-4 bg-pink-500 hover:bg-pink-600 text-white rounded-2xl transition-all font-black uppercase tracking-widest text-xs active:scale-95 shadow-lg shadow-pink-200"
+                               >
+                                 Bayar Sekarang
+                               </button>
+                             )}
+                           </div>
+                         );
+                       })()}
                        
                        <button 
                         onClick={() => setSelectedOrder(order)}
