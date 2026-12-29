@@ -136,14 +136,20 @@ class ApiClient {
     }
 
     if (!response.ok) {
-      if (response.status === 401) {
+      const isAuthFailure =
+        response.status === 401 ||
+        (response.status === 403 && response.url.includes('/auth/me'));
+
+      if (isAuthFailure) {
         if (typeof window !== 'undefined' && !response.url.includes('/auth/login')) {
           localStorage.removeItem('zelixa_token');
           localStorage.removeItem('zelixa_user');
+          document.cookie = 'zelixa_token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Lax';
+          document.cookie = 'zelixa_role=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Lax';
           window.dispatchEvent(new Event('auth-change'));
 
-          // Redirect to login if on a protected storefront page
-          const protectedPaths = ['/cart', '/checkout', '/profile', '/orders', '/addresses', '/wishlist', '/payment', '/vouchers'];
+          // Redirect to login if on a protected storefront page (or not already on /login)
+          const protectedPaths = ['/cart', '/checkout', '/profile', '/orders', '/addresses', '/wishlist', '/payment', '/vouchers', '/chat'];
           if (protectedPaths.some(path => window.location.pathname.startsWith(path))) {
             window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
           }
