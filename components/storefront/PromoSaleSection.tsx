@@ -76,60 +76,91 @@ export default function PromoSaleSection({
   const [isCartModalOpen, setIsCartModalOpen] = useState(false);
   const [spotlightVariantIdx, setSpotlightVariantIdx] = useState(0);
 
-  // Live Countdown Timer (Simulated end of day flash countdown)
-  const [timeLeft, setTimeLeft] = useState({ hours: 7, minutes: 42, seconds: 19 });
+  // Read promo coupon & countdown dynamically from SALE CMS items
+  const normalizeTag = (val?: string) => (val || '').toUpperCase().replace(/[\s-]+/g, '_').trim();
+  const saleCmsItems = useMemo(
+    () => cmsItems.filter((item) => (normalizeTag(item.tag) === 'SALE' || normalizeTag(item.tag) === 'PROMO') && item.product),
+    [cmsItems]
+  );
+  const couponItem = useMemo(
+    () => saleCmsItems.find((i: any) => i.ctaText && String(i.ctaText).trim().length > 0) as any,
+    [saleCmsItems]
+  );
+  const couponCode = couponItem?.ctaText ? String(couponItem.ctaText).trim().toUpperCase() : '';
+  const couponDesc = couponItem?.subtitle ? String(couponItem.subtitle).trim() : '';
+  const countdownEndDate = useMemo(() => {
+    const withEnd = saleCmsItems.find((i: any) => i.endDate) as any;
+    return withEnd?.endDate ? new Date(withEnd.endDate).getTime() : null;
+  }, [saleCmsItems]);
+
+  const [timeLeft, setTimeLeft] = useState<{ hours: number; minutes: number; seconds: number } | null>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) return { ...prev, seconds: prev.seconds - 1 };
-        if (prev.minutes > 0) return { ...prev, minutes: 59, seconds: 59 };
-        if (prev.hours > 0) return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        return { hours: 23, minutes: 59, seconds: 59 };
+    if (!countdownEndDate || Number.isNaN(countdownEndDate)) {
+      setTimeLeft(null);
+      return;
+    }
+    const update = () => {
+      const diff = countdownEndDate - Date.now();
+      if (diff <= 0) {
+        setTimeLeft({ hours: 0, minutes: 0, seconds: 0 });
+        return;
+      }
+      setTimeLeft({
+        hours: Math.floor(diff / 3600000),
+        minutes: Math.floor((diff % 3600000) / 60000),
+        seconds: Math.floor((diff % 60000) / 1000),
       });
-    }, 1000);
+    };
+    update();
+    const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [countdownEndDate]);
 
   // Voucher Copy Action
   const handleCopyVoucher = () => {
+    if (!couponCode) return;
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText('ZELVIRASALE');
+      navigator.clipboard.writeText(couponCode);
       setCopiedVoucher(true);
-      toast.success('Kode voucher "ZELVIRASALE" berhasil disalin! Dapatkan ekstra diskon 15%');
+      toast.success(`Kode voucher "${couponCode}" berhasil disalin!${couponDesc ? ` ${couponDesc}` : ''}`);
       setTimeout(() => setCopiedVoucher(false), 3000);
     }
   };
 
-  // 1. Process & extract Sale products
+  // 1. Process & extract Sale products using custom price / discount from CMS
   const saleProducts = useMemo(() => {
-    const normalize = (val?: string) => (val || '').toUpperCase().replace(/[\s-]+/g, '_').trim();
-    const effectiveCatalog = allCatalogProducts.length > 0 ? allCatalogProducts : internalCatalog;
+    return saleCmsItems.map((item: any) => {
+      const prod = item.product!;
+      const normalPrice = Number(prod.originalPrice && prod.originalPrice > prod.price ? prod.originalPrice : prod.price || 0);
+      let finalPrice = Number(prod.price || normalPrice);
 
-    // From CMS items with tag SALE or PROMO
-    const matchedCms = cmsItems
-      .filter((item) => (normalize(item.tag) === 'SALE' || normalize(item.tag) === 'PROMO') && item.product)
-      .map((item, idx) => {
-        const prod = item.product!;
-        const price = prod.price || 149000;
-        const originalPrice =
-          prod.originalPrice && prod.originalPrice > price
-            ? prod.originalPrice
-            : Math.round(price * (1.35 + (idx % 3) * 0.1));
-        const discountPct = Math.round(((originalPrice - price) / originalPrice) * 100);
+      if (item.price && Number(item.price) > 0) {
+        finalPrice = Number(item.price);
+      } else if (item.discountValue && Number(item.discountValue) > 0) {
+        const dType = String(item.discountType || 'PERCENT').toUpperCase();
+        if (dType === 'PERCENT') {
+          finalPrice = Math.max(0, Math.round(normalPrice * (1 - Number(item.discountValue) / 100)));
+        } else if (dType === 'FIXED_AMOUNT') {
+          finalPrice = Math.max(0, normalPrice - Number(item.discountValue));
+        } else {
+          finalPrice = Number(item.discountValue);
+        }
+      }
 
-        return {
-          ...prod,
-          price,
-          originalPrice,
-          badgeText: item.badgeText || `${discountPct}% OFF`,
-          variants: prod.variants || [],
-          imageUrl: item.imageUrl || prod.imageUrl,
-        };
-      });
+      const originalPrice = normalPrice > finalPrice ? normalPrice : finalPrice;
+      const discountPct = originalPrice > 0 ? Math.round(((originalPrice - finalPrice) / originalPrice) * 100) : 0;
 
-    return matchedCms;
-  }, [cmsItems, allCatalogProducts, internalCatalog]);
+      return {
+        ...prod,
+        price: finalPrice,
+        originalPrice,
+        badgeText: item.badgeText || (discountPct > 0 ? `${discountPct}% OFF` : 'PROMO'),
+        variants: prod.variants || [],
+        imageUrl: item.imageUrl || prod.imageUrl,
+      };
+    });
+  }, [saleCmsItems]);
 
   // 2. Filter products based on active tab and search query
   const filteredProducts = useMemo(() => {
@@ -211,14 +242,16 @@ export default function PromoSaleSection({
                 Special Offers &amp; Promo
               </span>
 
-              {/* Live Ticking Countdown Badge */}
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-neutral-200/80 dark:border-white/10 text-xs font-semibold text-neutral-800 dark:text-slate-200 shadow-sm">
-                <Clock size={13} className="text-rose-500 animate-spin" style={{ animationDuration: '6s' }} />
-                <span>Berakhir dalam:</span>
-                <span className="font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-950/50 px-2 py-0.5 rounded-md">
-                  {String(timeLeft.hours).padStart(2, '0')}:{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}
-                </span>
-              </div>
+              {/* Live Ticking Countdown Badge (from CMS endDate) */}
+              {timeLeft && (
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-neutral-200/80 dark:border-white/10 text-xs font-semibold text-neutral-800 dark:text-slate-200 shadow-sm">
+                  <Clock size={13} className="text-rose-500 animate-spin" style={{ animationDuration: '6s' }} />
+                  <span>Berakhir dalam:</span>
+                  <span className="font-mono font-bold text-rose-700 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-950/50 px-2 py-0.5 rounded-md">
+                    {String(timeLeft.hours).padStart(2, '0')}:{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}
+                  </span>
+                </div>
+              )}
             </div>
 
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-neutral-900 dark:text-white tracking-tight">
@@ -229,7 +262,8 @@ export default function PromoSaleSection({
             </p>
           </div>
 
-          {/* Interactive Coupon Box */}
+          {/* Interactive Coupon Box (from CMS ctaText & subtitle) */}
+          {couponCode && (
           <div className="bg-linear-to-br from-amber-500/10 via-rose-500/10 to-purple-500/10 dark:from-amber-900/20 dark:to-purple-900/20 p-4 sm:p-5 rounded-3xl border border-amber-300/40 dark:border-amber-700/40 backdrop-blur-md shadow-lg max-w-md w-full lg:w-auto shrink-0 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
@@ -237,16 +271,18 @@ export default function PromoSaleSection({
                 <span>Kupon Spesial Hari Ini</span>
               </div>
               <div className="text-base font-bold tracking-wider text-neutral-900 dark:text-white font-mono">
-                ZELVIRASALE
+                {couponCode}
               </div>
-              <div className="text-[11px] text-neutral-500 dark:text-slate-400">
-                Diskon ekstra 15% tanpa minimum order
-              </div>
+              {couponDesc && (
+                <div className="text-[11px] text-neutral-500 dark:text-slate-400">
+                  {couponDesc}
+                </div>
+              )}
             </div>
 
             <button
               onClick={handleCopyVoucher}
-              aria-label="Salin Kode voucher ZELVIRASALE"
+              aria-label={`Salin Kode voucher ${couponCode}`}
               className="px-4 py-2.5 rounded-xl bg-linear-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white text-xs font-semibold shadow-md transition-all flex items-center gap-2 shrink-0 active:scale-95"
             >
               {copiedVoucher ? (
@@ -262,6 +298,7 @@ export default function PromoSaleSection({
               )}
             </button>
           </div>
+          )}
         </div>
 
         {/* Filter Navigation & Search Bar */}
