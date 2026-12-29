@@ -62,25 +62,62 @@ export default function MerchantStorePage() {
 
   useEffect(() => {
     if (!merchant?.id) return;
+    let active = true;
     setLoadingProducts(true);
-    fetch(`${baseUrl}/merchants/${merchant.id}/products?page=${page}&size=${PAGE_SIZE}`)
-      .then((r) => r.json())
-      .then((pJson) => {
+
+    const normalize = (list: any[]) =>
+      list.map((p: any) => ({
+        ...p,
+        merchantId: p.merchantId ?? merchant.id,
+        merchantName: p.merchantName ?? merchant.name,
+        merchantSlug: p.merchantSlug ?? merchant.slug,
+        merchantCity: p.merchantCity ?? merchant.cityName,
+      }));
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `${baseUrl}/merchants/${merchant.id}/products?page=${page}&size=${PAGE_SIZE}`
+        );
+        if (!res.ok) throw new Error('Merchant products endpoint error');
+        const pJson = await res.json();
         const pData = pJson?.data ?? pJson;
-        const content = Array.isArray(pData?.content) ? pData.content : [];
-        const items = content.map((p: any) => ({
-          ...p,
-          merchantId: merchant.id,
-          merchantName: merchant.name,
-          merchantSlug: merchant.slug,
-          merchantCity: merchant.cityName,
-        }));
+        if (!Array.isArray(pData?.content)) throw new Error('Invalid products payload');
+        if (!active) return;
+        const items = normalize(pData.content);
         setProducts(items);
         setTotalPages(Number(pData?.totalPages ?? 1));
         setTotalElements(Number(pData?.totalElements ?? items.length));
-      })
-      .catch(() => setProducts([]))
-      .finally(() => setLoadingProducts(false));
+      } catch {
+        // Fallback sementara jika endpoint /merchants/{id}/products belum ter-deploy / kena JSON recursion
+        try {
+          const fallbackRes = await fetch(`${baseUrl}/v1/products?page=0&size=100`);
+          const fbJson = await fallbackRes.json();
+          const all: any[] = Array.isArray(fbJson?.content)
+            ? fbJson.content
+            : Array.isArray(fbJson?.data?.content)
+              ? fbJson.data.content
+              : [];
+          const filtered = normalize(all.filter((p: any) => Number(p?.merchantId) === Number(merchant.id)));
+          const start = page * PAGE_SIZE;
+          if (!active) return;
+          setProducts(filtered.slice(start, start + PAGE_SIZE));
+          setTotalPages(Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
+          setTotalElements(filtered.length);
+        } catch {
+          if (!active) return;
+          setProducts([]);
+          setTotalPages(0);
+          setTotalElements(0);
+        }
+      } finally {
+        if (active) setLoadingProducts(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, [merchant, page, baseUrl]);
 
   const storeStats = useMemo(() => {
